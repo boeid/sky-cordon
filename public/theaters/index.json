@@ -1,0 +1,38 @@
+{
+  "theaters": [
+    {
+      "id": "hobart",
+      "name": "Hobart and the Derwent Estuary, Tasmania",
+      "bbox": [
+        147.085,
+        -43.0688,
+        147.6562,
+        -42.7148
+      ],
+      "center": [
+        147.3706,
+        -42.8918
+      ],
+      "meta": "theaters/hobart/meta.json",
+      "thumb": "theaters/hobart/thumb.jpg",
+      "preview": "theaters/hobart/preview_4k.jpg"
+    },
+    {
+      "id": "tenerife",
+      "name": "Western Tenerife, Canary Islands",
+      "bbox": [
+        -16.9325,
+        27.997,
+        -16.545,
+        28.4515
+      ],
+      "center": [
+        -16.73875,
+        28.22425
+      ],
+      "meta": "theaters/tenerife/meta.json",
+      "thumb": "theaters/tenerife/thumb.jpg",
+      "preview": "theaters/tenerife/preview_4k.jpg"
+    }
+  ]
+}

@@ -1,0 +1,659 @@
+{
+ "note": "Recorded from the source as it was before sensors got fans: two quick-start games on rolling ground, and a SHA-256 of JSON.stringify of all their events.",
+ "games": [
+  {
+   "difficulty": "medium",
+   "seed": 3,
+   "events": 613,
+   "score": 73,
+   "sha256": "621dacbd43e0d1324fc703d7e12b876cc1d9ce28e07c42b1b162bf6ce40e74be",
+   "scenario": {
+    "version": 1,
+    "name": "Quick start",
+    "seed": 3,
+    "sites": [
+     {
+      "id": "s1",
+      "kind": "city",
+      "pos": {
+       "lon": 10,
+       "lat": 46
+      }
+     },
+     {
+      "id": "s2",
+      "kind": "airfield",
+      "pos": {
+       "lon": 10.077677433316047,
+       "lat": 45.999973688681685
+      }
+     },
+     {
+      "id": "s3",
+      "kind": "power",
+      "pos": {
+       "lon": 9.954201800951475,
+       "lat": 46.03178667753748
+      }
+     }
+    ],
+    "defences": [
+     {
+      "id": "d1",
+      "kind": "radar",
+      "pos": {
+       "lon": 9.93549311423058,
+       "lat": 46.0375565942141
+      },
+      "mode": "auto"
+     },
+     {
+      "id": "d2",
+      "kind": "longRange",
+      "pos": {
+       "lon": 9.974800877090585,
+       "lat": 45.973842926583586
+      },
+      "mode": "auto"
+     },
+     {
+      "id": "d3",
+      "kind": "highAltitude",
+      "pos": {
+       "lon": 10.017568343058457,
+       "lat": 46.029015431930624
+      },
+      "mode": "auto"
+     },
+     {
+      "id": "d4",
+      "kind": "mediumRange",
+      "pos": {
+       "lon": 10.093568209815158,
+       "lat": 46.030883890066086
+      },
+      "mode": "auto"
+     },
+     {
+      "id": "d5",
+      "kind": "mediumRange",
+      "pos": {
+       "lon": 9.906536316016927,
+       "lat": 45.96903983986314
+      },
+      "mode": "auto"
+     },
+     {
+      "id": "d6",
+      "kind": "shortRange",
+      "pos": {
+       "lon": 10.005129154226523,
+       "lat": 45.995947829316464
+      },
+      "mode": "auto"
+     },
+     {
+      "id": "d7",
+      "kind": "shortRange",
+      "pos": {
+       "lon": 10.07635697374011,
+       "lat": 45.99465630268432
+      },
+      "mode": "auto"
+     },
+     {
+      "id": "d8",
+      "kind": "gun",
+      "pos": {
+       "lon": 9.959833738228708,
+       "lat": 46.03550538647062
+      },
+      "mode": "auto"
+     },
+     {
+      "id": "d9",
+      "kind": "gun",
+      "pos": {
+       "lon": 9.993480737792217,
+       "lat": 46.00293400447049
+      },
+      "mode": "auto"
+     }
+    ],
+    "launchers": [
+     {
+      "id": "red-drone-1",
+      "kind": "drone",
+      "pos": {
+       "lon": 10.517562042037321,
+       "lat": 45.68078438379266
+      },
+      "orders": [
+       {
+        "id": "order-drone-1",
+        "targetId": "s3",
+        "count": 6,
+        "startTime": 114.5,
+        "interval": 8
+       }
+      ]
+     },
+     {
+      "id": "red-drone-2",
+      "kind": "drone",
+      "pos": {
+       "lon": 9.229809335965916,
+       "lat": 46.10676138919453
+      },
+      "orders": [
+       {
+        "id": "order-drone-2",
+        "targetId": "s1",
+        "count": 6,
+        "startTime": 82.8,
+        "interval": 8
+       }
+      ]
+     },
+     {
+      "id": "red-cruise-1",
+      "kind": "cruise",
+      "pos": {
+       "lon": 8.298228153410218,
+       "lat": 45.48801343961006
+      },
+      "orders": [
+       {
+        "id": "order-cruise-1",
+        "targetId": "s2",
+        "count": 3,
+        "startTime": 570.5,
+        "interval": 10
+       }
+      ]
+     },
+     {
+      "id": "red-ballistic-1",
+      "kind": "ballistic",
+      "pos": {
+       "lon": 3.6425499712040423,
+       "lat": 43.97271334181683
+      },
+      "orders": [
+       {
+        "id": "order-ballistic-1",
+        "targetId": "s3",
+        "count": 3,
+        "startTime": 749.9,
+        "interval": 10
+       }
+      ]
+     },
+     {
+      "id": "red-cruise-2",
+      "kind": "cruise",
+      "pos": {
+       "lon": 8.754564848266522,
+       "lat": 46.224374624063714
+      },
+      "orders": [
+       {
+        "id": "order-cruise-2",
+        "targetId": "s1",
+        "count": 3,
+        "startTime": 751.3,
+        "interval": 10
+       }
+      ]
+     },
+     {
+      "id": "red-rocket-1",
+      "kind": "rocket",
+      "pos": {
+       "lon": 9.807437134004925,
+       "lat": 46.23992322128243
+      },
+      "orders": [
+       {
+        "id": "order-rocket-1",
+        "targetId": "s2",
+        "count": 10,
+        "startTime": 1111.8,
+        "interval": 2
+       }
+      ]
+     },
+     {
+      "id": "red-cruise-3",
+      "kind": "cruise",
+      "pos": {
+       "lon": 9.903908228012556,
+       "lat": 47.601403864179446
+      },
+      "orders": [
+       {
+        "id": "order-cruise-3",
+        "targetId": "s3",
+        "count": 3,
+        "startTime": 420.6,
+        "interval": 10
+       }
+      ]
+     },
+     {
+      "id": "red-rocket-2",
+      "kind": "rocket",
+      "pos": {
+       "lon": 9.60022051716517,
+       "lat": 46.1465559084062
+      },
+      "orders": [
+       {
+        "id": "order-rocket-2",
+        "targetId": "s1",
+        "count": 10,
+        "startTime": 1037.1,
+        "interval": 2
+       }
+      ]
+     },
+     {
+      "id": "red-drone-3",
+      "kind": "drone",
+      "pos": {
+       "lon": 10.276817417326548,
+       "lat": 46.3984129033826
+      },
+      "orders": [
+       {
+        "id": "order-drone-3",
+        "targetId": "s2",
+        "count": 6,
+        "startTime": 290.7,
+        "interval": 8
+       }
+      ]
+     },
+     {
+      "id": "red-cruise-4",
+      "kind": "cruise",
+      "pos": {
+       "lon": 10.57890669477207,
+       "lat": 47.14167568440493
+      },
+      "orders": [
+       {
+        "id": "order-cruise-4",
+        "targetId": "s3",
+        "count": 3,
+        "startTime": 568.4,
+        "interval": 10
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "difficulty": "hard",
+   "seed": 11,
+   "events": 905,
+   "score": 64,
+   "sha256": "7f1f40ba83203f0864cfc497721db8147b201ae1a30359bf37da73530f152424",
+   "scenario": {
+    "version": 1,
+    "name": "Quick start",
+    "seed": 11,
+    "sites": [
+     {
+      "id": "s1",
+      "kind": "city",
+      "pos": {
+       "lon": 10,
+       "lat": 46
+      }
+     },
+     {
+      "id": "s2",
+      "kind": "airfield",
+      "pos": {
+       "lon": 10.077677433316047,
+       "lat": 45.999973688681685
+      }
+     },
+     {
+      "id": "s3",
+      "kind": "power",
+      "pos": {
+       "lon": 9.954201800951475,
+       "lat": 46.03178667753748
+      }
+     }
+    ],
+    "defences": [
+     {
+      "id": "d1",
+      "kind": "radar",
+      "pos": {
+       "lon": 9.93549311423058,
+       "lat": 46.0375565942141
+      },
+      "mode": "auto"
+     },
+     {
+      "id": "d2",
+      "kind": "longRange",
+      "pos": {
+       "lon": 9.975414886545181,
+       "lat": 45.973562364414065
+      },
+      "mode": "auto"
+     },
+     {
+      "id": "d3",
+      "kind": "highAltitude",
+      "pos": {
+       "lon": 10.007990838057584,
+       "lat": 46.030983212276304
+      },
+      "mode": "auto"
+     },
+     {
+      "id": "d4",
+      "kind": "mediumRange",
+      "pos": {
+       "lon": 10.092670710728699,
+       "lat": 46.0321640085766
+      },
+      "mode": "auto"
+     },
+     {
+      "id": "d5",
+      "kind": "mediumRange",
+      "pos": {
+       "lon": 9.907437093249918,
+       "lat": 45.96776118094914
+      },
+      "mode": "auto"
+     },
+     {
+      "id": "d6",
+      "kind": "shortRange",
+      "pos": {
+       "lon": 10.005504158929716,
+       "lat": 45.996192662162485
+      },
+      "mode": "auto"
+     },
+     {
+      "id": "d7",
+      "kind": "shortRange",
+      "pos": {
+       "lon": 10.074773075718163,
+       "lat": 45.99496916754412
+      },
+      "mode": "auto"
+     },
+     {
+      "id": "d8",
+      "kind": "gun",
+      "pos": {
+       "lon": 9.961544276760092,
+       "lat": 46.03355629719566
+      },
+      "mode": "auto"
+     },
+     {
+      "id": "d9",
+      "kind": "gun",
+      "pos": {
+       "lon": 9.993069010180688,
+       "lat": 46.00243639678721
+      },
+      "mode": "auto"
+     }
+    ],
+    "launchers": [
+     {
+      "id": "red-drone-1",
+      "kind": "drone",
+      "pos": {
+       "lon": 10.356431268447519,
+       "lat": 45.57711887853431
+      },
+      "orders": [
+       {
+        "id": "order-drone-1",
+        "targetId": "s3",
+        "count": 6,
+        "startTime": 1097.2,
+        "interval": 8
+       }
+      ]
+     },
+     {
+      "id": "red-drone-2",
+      "kind": "drone",
+      "pos": {
+       "lon": 9.002126940837803,
+       "lat": 45.926193692660206
+      },
+      "orders": [
+       {
+        "id": "order-drone-2",
+        "targetId": "s1",
+        "count": 6,
+        "startTime": 759.6,
+        "interval": 8
+       }
+      ]
+     },
+     {
+      "id": "red-cruise-1",
+      "kind": "cruise",
+      "pos": {
+       "lon": 8.801232643031902,
+       "lat": 43.79612877871965
+      },
+      "orders": [
+       {
+        "id": "order-cruise-1",
+        "targetId": "s2",
+        "count": 3,
+        "startTime": 1098.2,
+        "interval": 10
+       }
+      ]
+     },
+     {
+      "id": "red-ballistic-1",
+      "kind": "ballistic",
+      "pos": {
+       "lon": 6.2541211293004855,
+       "lat": 44.80148576743559
+      },
+      "orders": [
+       {
+        "id": "order-ballistic-1",
+        "targetId": "s3",
+        "count": 3,
+        "startTime": 1970.1,
+        "interval": 10
+       }
+      ]
+     },
+     {
+      "id": "red-cruise-2",
+      "kind": "cruise",
+      "pos": {
+       "lon": 7.70289357994939,
+       "lat": 46.427279284395865
+      },
+      "orders": [
+       {
+        "id": "order-cruise-2",
+        "targetId": "s1",
+        "count": 3,
+        "startTime": 1483,
+        "interval": 10
+       }
+      ]
+     },
+     {
+      "id": "red-rocket-1",
+      "kind": "rocket",
+      "pos": {
+       "lon": 9.635124719045738,
+       "lat": 46.152023707833564
+      },
+      "orders": [
+       {
+        "id": "order-rocket-1",
+        "targetId": "s2",
+        "count": 10,
+        "startTime": 2076.8,
+        "interval": 2
+       }
+      ]
+     },
+     {
+      "id": "red-cruise-3",
+      "kind": "cruise",
+      "pos": {
+       "lon": 12.107409700279018,
+       "lat": 44.814200626923665
+      },
+      "orders": [
+       {
+        "id": "order-cruise-3",
+        "targetId": "s3",
+        "count": 3,
+        "startTime": 1353.6,
+        "interval": 10
+       }
+      ]
+     },
+     {
+      "id": "red-rocket-2",
+      "kind": "rocket",
+      "pos": {
+       "lon": 9.758471334114164,
+       "lat": 45.92266635037516
+      },
+      "orders": [
+       {
+        "id": "order-rocket-2",
+        "targetId": "s1",
+        "count": 10,
+        "startTime": 2186.4,
+        "interval": 2
+       }
+      ]
+     },
+     {
+      "id": "red-drone-3",
+      "kind": "drone",
+      "pos": {
+       "lon": 8.773726535196735,
+       "lat": 46.49131670763961
+      },
+      "orders": [
+       {
+        "id": "order-drone-3",
+        "targetId": "s2",
+        "count": 6,
+        "startTime": 138.8,
+        "interval": 8
+       }
+      ]
+     },
+     {
+      "id": "red-drone-4",
+      "kind": "drone",
+      "pos": {
+       "lon": 9.524382242672699,
+       "lat": 45.0085056264121
+      },
+      "orders": [
+       {
+        "id": "order-drone-4",
+        "targetId": "s3",
+        "count": 6,
+        "startTime": 46.5,
+        "interval": 8
+       }
+      ]
+     },
+     {
+      "id": "red-cruise-4",
+      "kind": "cruise",
+      "pos": {
+       "lon": 6.933190759862956,
+       "lat": 44.98469165655036
+      },
+      "orders": [
+       {
+        "id": "order-cruise-4",
+        "targetId": "s1",
+        "count": 3,
+        "startTime": 1157.6,
+        "interval": 10
+       }
+      ]
+     },
+     {
+      "id": "red-ballistic-2",
+      "kind": "ballistic",
+      "pos": {
+       "lon": 7.633096088504477,
+       "lat": 47.47525448304728
+      },
+      "orders": [
+       {
+        "id": "order-ballistic-2",
+        "targetId": "s2",
+        "count": 3,
+        "startTime": 2018.9,
+        "interval": 10
+       }
+      ]
+     },
+     {
+      "id": "red-rocket-3",
+      "kind": "rocket",
+      "pos": {
+       "lon": 10.549129150537679,
+       "lat": 45.90212996956464
+      },
+      "orders": [
+       {
+        "id": "order-rocket-3",
+        "targetId": "s3",
+        "count": 10,
+        "startTime": 2045.9,
+        "interval": 2
+       }
+      ]
+     },
+     {
+      "id": "red-rocket-4",
+      "kind": "rocket",
+      "pos": {
+       "lon": 9.496890146839494,
+       "lat": 46.215792158996365
+      },
+      "orders": [
+       {
+        "id": "order-rocket-4",
+        "targetId": "s1",
+        "count": 6,
+        "startTime": 2079.6,
+        "interval": 2
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

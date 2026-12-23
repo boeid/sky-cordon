@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Name shown under the launcher icon. Change it here. -->
+    <string name="app_name">Sky Cordon</string>
+
+    <!-- Shown instead of the game when the device has no usable WebView component. -->
+    <string name="webview_unavailable">Sky Cordon needs the Android System WebView component, and it is missing, disabled or being updated on this device. Enable or update \"Android System WebView\" in the Play Store, then start the game again.</string>
+</resources>

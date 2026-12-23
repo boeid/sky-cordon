@@ -1,0 +1,45 @@
+# Sky Cordon - Android wrapper: single source of truth for versions.
+#
+# Checked against Google Maven, Maven Central, services.gradle.org and Google's
+# SDK repository index in December 2026: the newest STABLE releases (no
+# alpha/beta/rc), built together. See README.md ("Versions"). The Gradle version
+# is in gradle/wrapper/gradle-wrapper.properties.
+#
+# setup-sdk.sh reads compileSdk, compileSdkMinor and buildTools from this file
+# with a simple line match, so keep those three entries on their own lines in
+# the form   name = "value"
+
+[versions]
+# Android Gradle plugin. 9.5.x needs Gradle 9.6.0+ (the wrapper uses 9.9.4) and
+# JDK 17+. 9.6.0 was only a release candidate.
+agp = "9.5.3"
+
+# Kotlin compiler / Kotlin Gradle plugin used by AGP's built-in Kotlin support.
+# AGP 9.5.3 depends on Kotlin Gradle plugin 2.2.10; build.gradle.kts raises it
+# to this version.
+kotlin = "2.5.0"
+
+# AndroidX. core-ktx and activity-ktx are empty compatibility artifacts since
+# core 1.19.0 and activity 1.9.0, so the main artifacts are used directly.
+androidxActivity = "1.13.1"
+androidxCore = "1.20.0"
+androidxWebkit = "1.18.0"
+
+# Android SDK levels. compileSdk is SDK 37.2 (platform package
+# "platforms;android-37.2"); targetSdk takes the major level only.
+compileSdk = "37"
+compileSdkMinor = "2"
+targetSdk = "37"
+minSdk = "26"
+# Build-tools that AGP 9.5.3 uses by default (installed by setup-sdk.sh). The
+# Gradle build does not read this line, so keep it in step with AGP.
+buildTools = "36.0.0"
+
+[libraries]
+androidx-activity = { group = "androidx.activity", name = "activity", version.ref = "androidxActivity" }
+androidx-core = { group = "androidx.core", name = "core", version.ref = "androidxCore" }
+androidx-webkit = { group = "androidx.webkit", name = "webkit", version.ref = "androidxWebkit" }
+kotlin-gradle-plugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }

@@ -1,0 +1,27 @@
+import type { StorageLike } from '../state/types';
+
+/** Storage that lasts as long as the page. */
+export function memoryStorage(): StorageLike {
+  const items = new Map<string, string>();
+  return {
+    getItem: (key) => items.get(key) ?? null,
+    setItem: (key, value) => void items.set(key, value),
+    removeItem: (key) => void items.delete(key),
+  };
+}
+
+/**
+ * The browser's localStorage, or storage in memory where that is switched off
+ * (merely reading `window.localStorage` can throw).
+ */
+export function safeStorage(open: () => StorageLike = () => window.localStorage): StorageLike {
+  try {
+    const storage = open();
+    const probe = 'skycordon.probe';
+    storage.setItem(probe, '1');
+    storage.removeItem(probe);
+    return storage;
+  } catch {
+    return memoryStorage();
+  }
+}

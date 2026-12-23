@@ -1,0 +1,40 @@
+{
+  "latitudeLimitDeg": 85.0511287798066,
+  "north": {
+    "rgb": [
+      13,
+      36,
+      78
+    ],
+    "hex": "#0d244e",
+    "meanRgb": [
+      12.9,
+      36.2,
+      77.0
+    ],
+    "stdDevRgb": [
+      6.2,
+      15.6,
+      26.3
+    ]
+  },
+  "south": {
+    "rgb": [
+      253,
+      255,
+      255
+    ],
+    "hex": "#fdffff",
+    "meanRgb": [
+      249.5,
+      252.0,
+      253.4
+    ],
+    "stdDevRgb": [
+      13.6,
+      9.4,
+      6.2
+    ]
+  },
+  "sampledFrom": "the 4 pixel rows next to the mercator limit in the top and bottom tile rows of zoom 6; rgb is the per-channel median"
+}

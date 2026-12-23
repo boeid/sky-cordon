@@ -1,0 +1,1627 @@
+#!/usr/bin/env node
+// A scripted play-through of the built app at phone size, by touch. It uses the
+// real buttons and taps on the globe; `window.__sky.game` only skips time, reads
+// state back and makes the filmed game repeatable.
+//
+//   npm run build && node e2e/gameplay.mjs
+//   node e2e/gameplay.mjs --out e2e/out/gameplay-2x --dsf 2 --online
+//   node e2e/gameplay.mjs --offline
+//   node e2e/gameplay.mjs --only fan,rewind
+//
+// The streamed sharp imagery is off, so that its service has no say in the
+// result; --sharp-map adds the part that tries the real thing. --online plays
+// everything the way a player with internet does, with the sharp map on throughout:
+// that is for pictures to judge the game by, and its result depends on the service.
+// Everything is checked there too, except how fast 240x is: a browser that draws the
+// sharp map in software is too slow to tell.
+//
+// Every part runs at the graphics quality a player gets by default.
+//
+// It writes numbered screenshots, prints one line per check, and exits
+// non-zero when a check fails, the page throws or logs an error, or a request fails.
+
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+import { DEFAULT_ALLOWED_HOSTS, DETAIL_HOST, imageProblem, measureImage, openPage, waitForHook, withTimeout } from './harness.mjs';
+
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { values: options } = parseArgs({
+  options: {
+    out: { type: 'string', default: 'e2e/out/gameplay' },
+    dist: { type: 'string', default: 'dist' },
+    dsf: { type: 'string', default: '1' },
+    width: { type: 'string', default: '915' },
+    height: { type: 'string', default: '412' },
+    seed: { type: 'string', default: '7' },
+    offline: { type: 'boolean', default: false },
+    /** Leaves out the editing part, for a quicker look at the rest. */
+    short: { type: 'boolean', default: false },
+    /** Also tries the streamed sharp imagery with the real service. */
+    'sharp-map': { type: 'boolean', default: false },
+    /** Plays with the streamed sharp imagery on, as the app does by itself. */
+    online: { type: 'boolean', default: false },
+    /** Only these parts, comma separated: see `PARTS`. */
+    only: { type: 'string' },
+  },
+});
+const dist = path.resolve(projectRoot, options.dist);
+const out = path.resolve(projectRoot, options.out);
+if (!existsSync(path.join(dist, 'index.html'))) {
+  console.error(`gameplay: ${dist}/index.html not found. Run "npm run build" first.`);
+  process.exit(2);
+}
+
+/** Where to play: the first theater shipped with the build, else a coast with hills. */
+function playArea() {
+  try {
+    const { theaters } = JSON.parse(readFileSync(path.join(dist, 'theaters/index.json'), 'utf8'));
+    const first = theaters[0];
+    return { name: first.name, lon: first.center[0], lat: first.center[1] };
+  } catch {
+    return { name: null, lon: 7.3, lat: 43.75 };
+  }
+}
+
+const problems = [];
+let checks = 0;
+function check(what, ok, detail = '') {
+  checks++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${detail === '' ? '' : ` (${detail})`}`);
+  if (!ok) problems.push(`check failed: ${what}${detail === '' ? '' : ` (${detail})`}`);
+}
+
+if (options.offline && options.online) {
+  console.error('gameplay: --offline and --online exclude each other');
+  process.exit(2);
+}
+const area = playArea();
+const allowedHosts = new Set(options.offline ? DEFAULT_ALLOWED_HOSTS.filter((h) => !h.includes('amazonaws')) : DEFAULT_ALLOWED_HOSTS);
+const app = await openPage({
+  roots: [dist],
+  width: Number(options.width),
+  height: Number(options.height),
+  dsf: Number(options.dsf),
+  touch: true,
+  allowedHosts: options.online ? new Set([...allowedHosts, DETAIL_HOST]) : allowedHosts,
+  query: options.online ? '' : 'detail=off',
+});
+const { page, context, failures } = app;
+page.setDefaultTimeout(20_000);
+
+// ---------------------------------------------------------------- helpers
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/** The button with this accessible name. */
+const button = (name) => page.getByRole('button', { name, exact: typeof name === 'string' });
+const tapButton = (name) => button(name).first().tap();
+const tapTab = (name) => page.getByRole('tab', { name, exact: true }).tap();
+/** Reads the store: `read` runs in the page and gets the store and the argument. */
+const state = (read, arg) =>
+  page.evaluate(([code, a]) => new Function('s', 'a', `return (${code})(s, a)`)(window.__sky.game.store, a), [read.toString(), arg ?? null]);
+const frames = (n = 3) =>
+  page.evaluate(
+    (count) =>
+      new Promise((resolve) => {
+        let left = count;
+        const remove = window.__sky.viewer.scene.postRender.addEventListener(() => {
+          if (--left <= 0) {
+            remove();
+            resolve();
+          }
+        });
+      }),
+    n,
+  );
+
+async function until(what, read, arg, timeoutMs = 30_000) {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    if (await state(read, arg)) return true;
+    await sleep(100);
+  }
+  throw new Error(`timed out waiting for: ${what}`);
+}
+
+/** Waits for the end of a camera flight and for the tiles of the new view. */
+async function settle() {
+  // Drawn in software, the streamed pictures of a view can take minutes at a high pixel density.
+  const limitS = options.online ? 240 : 60;
+  await frames(2);
+  await page.waitForFunction(() => {
+    const { camera } = window.__sky.viewer;
+    const key = [camera.positionWC, camera.directionWC].map((v) => [v.x, v.y, v.z].map((n) => n.toFixed(3)).join()).join();
+    const same = window.__lastView === key;
+    window.__lastView = key;
+    return same;
+  }, null, { polling: 900 });
+  if (!(await page.evaluate((ms) => window.__sky.whenTilesLoaded(ms), limitS * 1000))) {
+    console.log(`     tiles still loading after ${limitS} s`);
+    problems.push('tiles did not finish loading');
+  }
+  await frames(3);
+}
+
+/** Canvas position of a place on the ground, or null when it is behind the camera. */
+const project = (pos) =>
+  page.evaluate(({ lon, lat }) => {
+    const { scene } = window.__sky.viewer;
+    const place = { longitude: (lon * Math.PI) / 180, latitude: (lat * Math.PI) / 180, height: 0 };
+    place.height = scene.globe.getHeight(place) ?? 0;
+    const at = scene.cartesianToCanvasCoordinates(scene.globe.ellipsoid.cartographicToCartesian(place));
+    return at ? { x: at.x, y: at.y } : null;
+  }, pos);
+
+async function tapAt(at, what) {
+  const onMap = at && (await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', at));
+  if (!onMap) throw new Error(`${what} cannot be tapped: ${at ? `covered or off screen at ${at.x.toFixed()}, ${at.y.toFixed()}` : 'not in view'}`);
+  await page.touchscreen.tap(at.x, at.y);
+  await frames(2);
+}
+const tapPlace = async (pos, what) => tapAt(await project(pos), what);
+
+/** The spot on dry land nearest to a spot on the screen (that spot itself when there is none). */
+const landNear = (spot) =>
+  page.evaluate(({ x, y }) => {
+    const { scene, camera } = window.__sky.viewer;
+    const { ellipsoid } = scene.globe;
+    for (let reach = 0; reach <= 90; reach += 10) {
+      for (let turn = 0; turn < 12; turn++) {
+        const at = { x: x + reach * Math.cos((turn * Math.PI) / 6), y: y + reach * Math.sin((turn * Math.PI) / 6) };
+        const point = camera.pickEllipsoid(at);
+        const height = point && scene.globe.getHeight(ellipsoid.cartesianToCartographic(point));
+        if (height > 5) return at;
+      }
+    }
+    return { x, y };
+  }, spot);
+
+/** Puts the camera at metres north and east of a place. */
+async function look({ north, east, height, pitch, heading = 0 }, pos = area) {
+  const lat = pos.lat + north / 111_000;
+  const lon = pos.lon + east / (111_000 * Math.cos((pos.lat * Math.PI) / 180));
+  await page.evaluate((view) => window.__sky.setCamera(view), { lon, lat, height, pitch, heading, roll: 0 });
+  await settle();
+}
+
+let imagePage;
+async function shot(name) {
+  await frames(2);
+  const png = await page.screenshot({ path: path.join(out, `${name}.png`), type: 'png' });
+  imagePage ??= await context.newPage();
+  const problem = imageProblem(await imagePage.evaluate(measureImage, png.toString('base64')));
+  await page.bringToFront();
+  if (problem) problems.push(`${name}: ${problem}`);
+  await auditLayout(name);
+  console.log(`shot ${name}.png`);
+}
+
+/** Buttons must be finger-sized, on screen and not under something else. */
+async function auditLayout(name) {
+  const bad = await page.evaluate(() => {
+    const list = [];
+    for (const el of document.querySelectorAll('#ui button, #ui input')) {
+      const box = el.getBoundingClientRect();
+      if (box.width === 0) continue;
+      const label = el.getAttribute('aria-label') || el.textContent.trim();
+      if (box.width < 43.5 || box.height < 43.5) list.push(`"${label}" is ${box.width.toFixed()}x${box.height.toFixed()}`);
+      // Things scrolled out of their own list are fine.
+      const scroller = el.closest('.sc-scroll, .sc-strip')?.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      const y = box.top + box.height / 2;
+      if (scroller && (x < scroller.left || x > scroller.right || y < scroller.top || y > scroller.bottom)) continue;
+      if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) list.push(`"${label}" is off screen`);
+      else if (!document.querySelector('.sc-backdrop') || el.closest('.sc-backdrop')) {
+        const top = document.elementFromPoint(x, y);
+        if (!el.contains(top) && top !== el) list.push(`"${label}" is covered by ${top?.className || top?.tagName}`);
+      }
+    }
+    return list;
+  });
+  check(`${name}: controls are reachable`, bad.length === 0, bad.join('; '));
+}
+
+/** Skips simulated time until `read` holds, in short steps, then lets the scene draw. */
+async function skipUntil(what, read, { step = 1, limit = 3000 } = {}) {
+  const reached = await page.evaluate(
+    ([code, stepS, limitS]) => {
+      const { store } = window.__sky.game;
+      const holds = new Function('s', 'events', `return (${code})(s, events)`);
+      for (let t = 0; t < limitS && store.phase.peek() === 'run'; t += stepS) {
+        const events = store.advance(stepS);
+        if (holds(store, events)) return true;
+      }
+      return false;
+    },
+    [read.toString(), step, limit],
+  );
+  if (!reached) throw new Error(`the run never got to: ${what}`);
+}
+
+// ---------------------------------------------------------------- the play-through
+
+async function editing() {
+  await tapButton('Menu');
+  if (area.name) {
+    await tapButton('Demo areas');
+    await tapButton(area.name);
+  } else {
+    await tapButton('Close the menu');
+    await state((s, a) => s.flyTo(a.lon, a.lat, 60_000), area);
+  }
+  await settle();
+  // Higher up, so that a rocket battery on the screen is not too close to its target.
+  await state((s, a) => s.flyTo(a.lon, a.lat, 40_000), area);
+  await settle();
+
+  // Free of panels in every phase of planning, whatever the view is.
+  const spots = { site: { x: 480, y: 210 }, battery: { x: 580, y: 150 }, launcher: { x: 340, y: 330 }, moved: { x: 600, y: 300 } };
+  spots.site = await landNear(spots.site);
+  const missedBy = async (pos, spot) => {
+    const at = await project(pos);
+    return at ? Math.hypot(at.x - spot.x, at.y - spot.y) : Infinity;
+  };
+  await tapButton(/^Airfield/);
+  await tapAt(spots.site, 'the middle of the map');
+  const sites = await state((s) => s.scenario.value.sites);
+  const off = sites[0] ? await missedBy(sites[0].pos, spots.site) : Infinity;
+  check('a tap on the globe places an airfield there', sites.length === 1 && sites[0].kind === 'airfield' && off < 4, `${off.toFixed(1)} px off`);
+  await tapButton('Done');
+  check('Done puts the tool away', await state((s) => s.tool.value.type === 'none' && s.selection.value === null));
+
+  await tapTab('Blue');
+  await tapButton(/^Medium-range/);
+  await tapAt(spots.battery, 'a second place');
+  await tapButton('Done');
+  await tapTab('Red');
+  await tapButton(/^Rocket/);
+  await tapAt(spots.launcher, 'a third place');
+  await tapButton('Done');
+  check('a battery and a launcher are placed too', await state((s) => s.scenario.value.defences.length === 1 && s.scenario.value.launchers.length === 1));
+
+  await tapAt(spots.battery, 'the battery');
+  check('a tap on a unit selects it', await state((s) => s.selection.value?.type === 'defence'));
+  await tapButton('Move');
+  await tapAt(spots.moved, 'the new place');
+  const movedOff = await missedBy(await state((s) => s.scenario.value.defences[0].pos), spots.moved);
+  check('Move and a tap move it', movedOff < 4 && (await state((s) => s.tool.value.type === 'none')), `${movedOff.toFixed(1)} px off`);
+
+  await state((s) => s.select(null));
+  await tapAt(spots.launcher, 'the launcher');
+  await tapButton('Add strike');
+  await tapAt(spots.site, 'the airfield');
+  check('Add strike and a tap on a target add an order', await state((s) => s.scenario.value.launchers[0].orders[0]?.targetId === s.scenario.value.sites[0].id), await state((s) => s.notice.value?.text ?? ''));
+  await tapButton('Increase count');
+  check('the count stepper changes the order', await state((s) => s.scenario.value.launchers[0].orders[0]?.count === 3));
+
+  await tapButton('Menu');
+  await tapButton('Save and load');
+  await page.getByLabel('Name to save as').fill('Test save');
+  await tapButton('Save');
+  check('the scenario is saved', await state((s) => s.savedNames.value.includes('Test save')));
+  await tapButton('Close the menu');
+
+  await state((s) => s.select({ type: 'defence', id: s.scenario.value.defences[0].id }));
+  await tapButton('Delete');
+  check('Delete removes the battery', await state((s) => s.scenario.value.defences.length === 0 && s.selection.value === null));
+  await tapButton('Menu');
+  await tapButton('Save and load');
+  await tapButton('Load');
+  check('Load brings it back', await state((s) => s.scenario.value.defences.length === 1 && s.scenario.value.launchers[0].orders.length === 1));
+  await settle();
+}
+
+async function unitEditor() {
+  await tapButton('Menu');
+  await shot('09-menu');
+  await tapButton('Unit editor');
+  await tapButton(/^Medium-range/);
+  const ammo = page.getByRole('textbox', { name: /ammo|interceptors/i }).first();
+  await ammo.fill('5');
+  await ammo.press('Enter');
+  check('the unit editor takes a number', await state((s) => s.catalog.value.defences.mediumRange.weapon.ammo === 5));
+  await shot('10-unit-editor');
+  await tapButton('Close');
+  await tapButton('RUN');
+  await until('the run', (s) => s.phase.value === 'run');
+  check('a new run uses the edited number', await state((s) => s.sim.value.defences.every((d) => d.kind !== 'mediumRange' || d.ammo === 5) && s.sim.value.defences.length > 0));
+  await tapButton('END');
+  check('END goes back to planning', await state((s) => s.phase.value === 'plan' && s.sim.value === null));
+  await state((s) => s.resetCatalog());
+}
+
+async function planning() {
+  // The real button first (its seed is random), then the same game with a fixed seed.
+  await tapButton('Menu');
+  await tapButton('Quick start here');
+  await tapButton('Medium');
+  await until('quick start', (s) => s.busy.value === null && s.scenario.value.launchers.length > 1, null, 60_000);
+  check('Quick start builds a game', await state((s) => s.scenario.value.sites.length > 0 && s.scenario.value.defences.length > 0));
+  await settle();
+  await page.evaluate(([a, seed]) => window.__sky.game.quickStart(a.lon, a.lat, 'medium', seed), [area, Number(options.seed)]);
+  await settle();
+  await tapButton('Menu');
+  await tapButton('Settings');
+  await page.getByRole('group', { name: 'Range rings' }).getByRole('button', { name: 'All' }).tap();
+  const samples = () => page.evaluate(() => window.__sky.viewer.scene.msaaSamples);
+  const quality = page.getByRole('group', { name: 'Graphics quality' });
+  const before = await samples();
+  await quality.getByRole('button', { name: 'High' }).tap();
+  const high = await samples();
+  await quality.getByRole('button', { name: 'Medium' }).tap();
+  check('the graphics quality setting reaches the viewer', high > before && (await samples()) === before, `MSAA ${before} to ${high}`);
+  await tapButton('Close the menu');
+  await shot('02-planning');
+}
+
+async function inspectors() {
+  const battery = await state((s) => s.scenario.value.defences.find((d) => d.kind === 'mediumRange') ?? s.scenario.value.defences[0]);
+  await state((s, a) => s.flyTo(a.pos.lon, a.pos.lat, 170_000), battery);
+  await settle();
+  await tapPlace(battery.pos, 'the battery');
+  check('the tapped battery is selected', await state((s, id) => s.selection.value?.id === id, battery.id), await state((s) => JSON.stringify(s.selection.value)));
+  await state((s, id) => s.select({ type: 'defence', id }), battery.id);
+  await tapButton('500 m');
+  await until('coverage', (s) => s.coverage.value !== null && s.busy.value === null);
+  await settle();
+  await shot('03-inspector-blue');
+  await tapButton('Hide');
+
+  const launcher = await state((s) => s.scenario.value.launchers.find((l) => l.kind === 'rocket') ?? s.scenario.value.launchers[0]);
+  await state((s) => s.fitScenario());
+  await settle();
+  await tapPlace(launcher.pos, 'the launcher');
+  check('the tapped launcher is selected', await state((s, id) => s.selection.value?.id === id, launcher.id), await state((s) => JSON.stringify(s.selection.value)));
+  await shot('04-inspector-red');
+  await state((s) => s.select(null));
+}
+
+/** What the Android back button could close, as it stands. */
+const openNow = () =>
+  page.evaluate(() => {
+    const { store } = window.__sky.game;
+    return {
+      editor: document.querySelector('[role="dialog"][aria-label="Unit editor"]') !== null,
+      menu: document.querySelector('.sc-sheet[role="dialog"]') !== null,
+      tool: store.tool.peek().type,
+      banner: document.querySelector('.sc-banner') !== null,
+      selection: store.selection.peek()?.id ?? null,
+    };
+  });
+const notice = () => page.evaluate(() => document.querySelector('.sc-toast')?.textContent ?? '');
+const EXIT_NOTICE = 'Press back again to leave';
+
+/** One press of back, as the Android shell sends it, and what it must leave open. */
+async function backCloses(what, expected) {
+  const answer = await page.evaluate(() => window.__skyOnBack());
+  await frames(2);
+  const left = await openNow();
+  const same = Object.keys(expected).every((key) => left[key] === expected[key]);
+  check(`back closes ${what} and nothing else`, answer === true && same, `answered ${answer}, left ${JSON.stringify(left)}`);
+}
+
+/** Everything is opened by real taps, stacked, and then taken down one press at a time. */
+async function backButton() {
+  const launcher = await state((s) => s.scenario.value.launchers.find((l) => l.kind === 'rocket') ?? s.scenario.value.launchers[0]);
+  await state((s) => s.fitScenario());
+  await settle();
+  const nothing = { editor: false, menu: false, tool: 'none', banner: false, selection: null };
+  const selected = { ...nothing, selection: launcher.id };
+  const armed = { ...selected, tool: 'place', banner: true };
+  const isOpen = async (what, expected) => {
+    await frames(2);
+    const open = await openNow();
+    check(what, Object.keys(expected).every((key) => open[key] === expected[key]), JSON.stringify(open));
+  };
+  const selectAndArm = async () => {
+    await tapPlace(launcher.pos, 'the launcher');
+    await tapButton('Units');
+    await tapTab('Sites');
+    await tapButton(/^Airfield/);
+  };
+
+  await selectAndArm();
+  await tapButton('Menu');
+  await isOpen('a selection, an armed tool and the menu are up', { ...armed, menu: true, banner: false });
+  await backCloses('the menu', armed);
+  await backCloses('the armed tool', selected);
+  await backCloses('the selection', nothing);
+
+  await selectAndArm();
+  await tapButton('Menu');
+  await tapButton('Unit editor');
+  await isOpen('a selection, an armed tool and the unit editor are up', { ...armed, editor: true, banner: false });
+  await backCloses('the unit editor', armed);
+  await backCloses('the armed tool again', selected);
+  await backCloses('the selection again', nothing);
+
+  await tapPlace(launcher.pos, 'the launcher');
+  await frames(2);
+  const panel = page.getByRole('region', { name: 'Selection' });
+  check('a tapped unit shows its panel', (await panel.count()) === 1 && (await openNow()).selection === launcher.id);
+  await backCloses('a unit selected on the map', nothing);
+  check('and its panel is gone', (await panel.count()) === 0);
+
+  // A notice stays up for 3.5 s, less than a picture can take at --dsf 2: hold its timer for the picture.
+  await page.evaluate(() => {
+    const real = window.setTimeout;
+    window.setTimeout = (run, ms, ...rest) => real(run, ms === 3500 ? 30_000 : ms, ...rest);
+    window.__restoreTimeout = () => (window.setTimeout = real);
+  });
+  // Both in one go: the second press is certainly inside the time that leaves the app.
+  const [first, second] = await page.evaluate(() => [window.__skyOnBack(), window.__skyOnBack()]);
+  await frames(2);
+  check('with nothing open, back stays and then leaves', first === true && second === false, `answered ${first}, ${second}`);
+  check('the first press says how to leave', (await notice()) === EXIT_NOTICE, await notice());
+  await shot('13-back-notice');
+  check('the notice is still up in the picture', (await notice()) === EXIT_NOTICE, await notice());
+  await page.evaluate(() => window.__restoreTimeout());
+  // Out of the way of the pictures that follow.
+  await page.locator('.sc-toast').waitFor({ state: 'detached', timeout: 40_000 });
+}
+
+/** The camera button goes round the modes that make sense for what is selected. */
+async function cameras() {
+  const battery = await state((s) => s.scenario.value.defences.find((d) => d.kind === 'mediumRange'));
+  await state((s, id) => s.select({ type: 'defence', id }), battery.id);
+  const camera = page.getByRole('button', { name: /^Camera:/ });
+  const pose = () =>
+    page.evaluate(() => {
+      const c = window.__sky.viewer.camera;
+      const p = c.positionCartographic;
+      return { pitch: (c.pitch * 180) / Math.PI, lon: (p.longitude * 180) / Math.PI, lat: (p.latitude * 180) / Math.PI, height: p.height };
+    });
+  await camera.tap();
+  await settle();
+  check('Top down looks straight down', (await state((s) => s.cameraMode.value)) === 'topDown' && (await pose()).pitch < -89);
+  await shot('11-top-down');
+  await camera.tap();
+  await settle();
+  const at = await pose();
+  check('Unit view stands at the unit', (await state((s) => s.cameraMode.value)) === 'unitView' && Math.hypot(at.lon - battery.pos.lon, at.lat - battery.pos.lat) < 0.001);
+  await shot('12-unit-view');
+  await camera.tap();
+  check('and round to Free again', (await state((s) => s.cameraMode.value)) === 'free');
+  await state((s) => s.select(null));
+}
+
+async function running() {
+  await tapButton('RUN');
+  await until('the run', (s) => s.phase.value === 'run');
+  await tapButton('Pause');
+  const before = await state((s) => s.sim.value.time);
+  await sleep(700);
+  check('Pause stops the clock', (await state((s) => s.sim.value.time)) === before);
+  const next = await state((s) => s.sim.value.nextScheduledLaunch());
+  await tapButton('Skip to next launch');
+  const after = await state((s) => s.sim.value.time);
+  check('Skip goes to the next launch', next !== null && Math.abs(after - next) < 0.2, `${after.toFixed(1)} s`);
+  // Here, with almost the whole attack still to come: at 60x a few real seconds are minutes of the run.
+  for (const [name, scale] of [['Play', 1], ['4x', 4], ['16x', 16], ['60x', 60], ['Pause', 0], ['Play', 60], ['1x', 1], ['Pause', 0]]) {
+    await tapButton(name);
+    check(`time control ${name}`, (await state((s) => s.timeScale.value)) === scale);
+  }
+  await background();
+  // How far the run got meanwhile depends on how fast this machine draws: go on from the same moment everywhere.
+  await state((s, t) => s.seek(t), after);
+  await skipUntil('a missile attack being met', (s) => {
+    const { threats, interceptors } = s.sim.value;
+    return interceptors.length >= 2 && threats.some((t) => t.kind === 'ballistic' && t.timeToImpact < 105) && threats.length >= 5;
+  });
+  await look({ north: -190_000, east: 90_000, height: 105_000, pitch: -24, heading: -27 });
+  await tapButton('Play');
+  await tapButton('4x');
+  await frames(6);
+  await tapButton('Pause');
+  await shot('05-run-wide');
+  await cameras();
+
+  await state((s, t) => s.seek(t), after);
+  await skipUntil('a cruise missile near the city', (s) => s.sim.value.threats.some((t) => t.kind === 'cruise' && t.seen && t.timeToImpact < 150 && t.timeToImpact > 60));
+  await page.locator('.sc-chip').first().tap();
+  check('a tap on a threat chip selects a threat', await state((s) => s.selection.value?.type === 'threat'));
+  const threat = await state((s) => s.sim.value.threats.find((t) => t.kind === 'cruise' && t.seen && t.timeToImpact < 150 && t.timeToImpact > 60).id);
+  await state((s, id) => s.select({ type: 'threat', id }), threat);
+  await tapButton('Priority');
+  check('Priority marks the threat', await state((s, id) => s.sim.value.threats.find((t) => t.id === id)?.priority === true, threat));
+  await tapButton('Follow');
+  // Straight to 1x: "Play" would first go on at the last speed, and a threat marked for priority does not last long.
+  await tapButton('1x');
+  await frames(8);
+  check('the camera follows', await state((s) => s.cameraMode.value === 'follow'));
+  await tapButton('Pause');
+  await settle();
+  check(
+    'the followed threat is still flying for the picture',
+    await state((s, id) => s.cameraMode.value === 'follow' && s.sim.value.threats.some((t) => t.id === id), threat),
+  );
+  await shot('06-follow');
+  await tapButton('Follow');
+  check('Follow lets go again', await state((s) => s.cameraMode.value === 'free'));
+  await state((s) => s.select(null));
+}
+
+/** The Android shell sends "skypause" when the app leaves the screen. */
+async function background() {
+  const time = () => state((s) => s.sim.value.time);
+  await tapButton('4x');
+  const running = await time();
+  await until('the clock to run', (s, t) => s.sim.value.time > t, running);
+  await page.evaluate(() => window.dispatchEvent(new Event('skypause')));
+  const held = await time();
+  await sleep(700);
+  await frames(3);
+  check('leaving the screen pauses the run', (await state((s) => s.timeScale.value)) === 0 && (await time()) === held, `at ${held.toFixed(1)} s`);
+  await button('Play').waitFor();
+  await shot('14-paused');
+  await tapButton('1x');
+  await until('the clock to go on', (s, t) => s.sim.value.time > t + 0.5, held);
+  check('a tap on a speed button goes on with the run', (await state((s) => s.timeScale.value)) === 1);
+  await tapButton('Pause');
+}
+
+/** Skips to the end of the run and returns what was hit on the way, and who fired at what. */
+const runToEnd = () =>
+  page.evaluate(() => {
+    const { store } = window.__sky.game;
+    const list = [];
+    while (store.phase.peek() === 'run') {
+      const events = store.advance(10);
+      for (const e of events) {
+        if (e.type === 'intercept' || e.type === 'impact') list.push({ type: e.type, time: e.time, pos: e.pos });
+        if (e.type === 'interceptorLaunched') list.push({ type: e.type, by: e.defenceKind, at: e.kind });
+      }
+      if (events.length === 0 && store.sim.peek().time > 20_000) break;
+    }
+    return list;
+  });
+
+/** From the report, the same scenario once more, held at its start. */
+async function runAgain() {
+  await tapButton('Run again');
+  await until('the next run', (s) => s.phase.value === 'run' && s.sim.value !== null);
+  await tapButton('Pause');
+}
+
+/** Ends the run on the report. */
+async function report() {
+  await page.locator('.sc-chip').first().tap();
+  check('a threat is selected as the run ends', await state((s) => s.selection.value?.type === 'threat'));
+  await runToEnd();
+  await page.getByRole('dialog', { name: 'Report' }).waitFor();
+  await shot('08-report');
+  const answer = await page.evaluate(() => window.__skyOnBack());
+  await frames(2);
+  check('back on the report has nothing hidden to close first', answer === true && (await notice()) === EXIT_NOTICE, `answered ${answer}, "${await notice()}"`);
+  await tapButton('View map');
+  await button('Show report').waitFor();
+  await tapButton('Show report');
+  await reportRewind();
+}
+
+/** Runs the same game again, up to a hit already known to come, and watches it at normal speed. */
+async function effects() {
+  // The first run had a tap on Priority in it, which changes what follows. A run that
+  // nobody touches says which hits come, and the run after it has to bring them again.
+  await runAgain();
+  const all = await runToEnd();
+  const hits = all.filter((e) => e.pos);
+  await page.getByRole('dialog', { name: 'Report' }).waitFor();
+  await runAgain();
+  const near = (h) => Math.hypot((h.pos.lon - area.lon) * Math.cos((area.lat * Math.PI) / 180), h.pos.lat - area.lat);
+  const low = hits.filter((h) => h.pos.h < 5000);
+  const hit = (low.length ? low : hits).reduce((a, b) => (near(b) < near(a) ? b : a));
+  console.log(`     ${hit.type} at ${hit.pos.lon.toFixed(3)}, ${hit.pos.lat.toFixed(3)}, ${(hit.pos.h / 1000).toFixed(1)} km up, after ${hit.time.toFixed(0)} s`);
+  await state((s, t) => s.advance(t - s.sim.value.time - 3), hit.time);
+  await look({ north: -9000, east: 0, height: 5000 + hit.pos.h, pitch: -28 }, hit.pos);
+  await page.evaluate((time) => {
+    window.__sky.game.store.onEvents((events) => {
+      if (events.some((e) => (e.type === 'intercept' || e.type === 'impact') && Math.abs(e.time - time) < 0.1)) {
+        // Effects last a second or two of real time, less than a screenshot takes here: hold the clock.
+        const held = performance.now() + 350;
+        performance.now = () => held;
+        window.__hit = true;
+      }
+    });
+  }, hit.time);
+  await tapButton('Play');
+  await page.waitForFunction(() => window.__hit === true, null, { polling: 30 });
+  check('the same scenario plays out the same way again', true);
+  await shot('07-effect');
+  await page.evaluate(() => delete performance.now);
+  await tapButton('END');
+  check('END goes back to planning from a run', await state((s) => s.phase.value === 'plan'));
+}
+
+// ---------------------------------------------------------------- helpers for the parts below
+
+const DEG = Math.PI / 180;
+const wrap = (deg) => ((deg % 360) + 360) % 360;
+/** How far apart two bearings are, 0 to 180. */
+const apart = (a, b) => Math.abs(((((a - b) % 360) + 540) % 360) - 180);
+
+/** The place at a bearing and distance from another, on a sphere: good to a pixel at these scales. */
+function towards(from, bearingDeg, metres) {
+  const d = metres / 6_371_009;
+  const lat1 = from.lat * DEG;
+  const lat = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(bearingDeg * DEG));
+  const lon = from.lon * DEG + Math.atan2(Math.sin(bearingDeg * DEG) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat));
+  return { lon: ((lon / DEG + 540) % 360) - 180, lat: lat / DEG };
+}
+
+function bearingTo(from, to) {
+  const [a, b, dLon] = [from.lat * DEG, to.lat * DEG, (to.lon - from.lon) * DEG];
+  return wrap(Math.atan2(Math.sin(dLon) * Math.cos(b), Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(dLon)) / DEG);
+}
+
+/** The known game, planning, with nothing selected and the default numbers. */
+async function freshGame(difficulty = 'medium') {
+  await state((s) => {
+    s.endRun();
+    s.resetCatalog();
+    s.updateSettings({ ranges: 'selected' });
+  });
+  await page.evaluate(([a, d, seed]) => window.__sky.game.quickStart(a.lon, a.lat, d, seed), [area, difficulty, Number(options.seed)]);
+}
+
+const panel = () => page.getByRole('region', { name: 'Selection' });
+const textbox = (name) => page.getByRole('textbox', { name, exact: true });
+/** The label and value pairs of a group in the panel. */
+const pairs = (group) =>
+  panel()
+    .getByRole('group', { name: group, exact: true })
+    .locator('dl > div')
+    .evaluateAll((rows) => Object.fromEntries(rows.map((r) => [r.querySelector('dt').textContent.trim(), r.querySelector('dd').textContent.trim()])));
+
+/** The run as the rules have it, and how much of it is on the screen. */
+const moment = async () => {
+  await frames(4);
+  return page.evaluate(() => {
+    const { store } = window.__sky.game;
+    const run = store.sim.peek();
+    const brief = (o) => [o.id, o.kind ?? '', o.pos.lon, o.pos.lat, o.pos.h];
+    const shown = { flyers: 0, debris: 0, effects: 0, trails: 0 };
+    const { primitives } = window.__sky.viewer.scene;
+    for (let i = 0; i < primitives.length; i++) {
+      const list = primitives.get(i);
+      if (typeof list.get !== 'function' || typeof list.length !== 'number') continue;
+      for (let j = 0; j < list.length; j++) {
+        const o = list.get(j);
+        if (!o.show) continue;
+        const image = typeof o.image === 'string' ? o.image : '';
+        if (image.startsWith('sc:flyer:')) shown.flyers++;
+        else if (/^sc:mark:(flash|burst|puff|smoke)$/.test(image)) shown.effects++;
+        else if (o.pixelSize !== undefined) shown.debris++;
+      }
+    }
+    return {
+      time: run.time,
+      reached: store.reached.peek(),
+      scale: store.timeScale.peek(),
+      phase: store.phase.peek(),
+      clock: document.querySelector('#sc-sim-time')?.textContent ?? '',
+      threats: run.threats.map(brief),
+      interceptors: run.interceptors.map(brief),
+      debris: run.debris.map(brief),
+      hp: [...run.sites, ...run.defences].map((u) => u.hp),
+      ammo: run.defences.map((d) => d.ammo),
+      lateEvents: store.events.peek().filter((e) => e.time > run.time + 1e-6).length,
+      shown,
+    };
+  });
+};
+const inTheAir = (m) => JSON.stringify([m.threats, m.interceptors, m.debris, m.hp, m.ammo]);
+const clockText = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const tally = (m) => `${m.threats.length} threats, ${m.interceptors.length} interceptors, ${m.debris.length} pieces at ${m.time.toFixed(2)} s; on screen ${m.shown.flyers} and ${m.shown.debris}`;
+/**
+ * Everything drawn in the air belongs to the run as it stands, and nothing is missing.
+ * After a jump in time no flash or ring of another moment may be left either.
+ */
+function checkOnScreen(what, m, jumped = true) {
+  check(
+    `${what}: the screen shows exactly what is in the air`,
+    m.shown.flyers === m.threats.length + m.interceptors.length && m.shown.debris === m.debris.length && (!jumped || m.shown.effects === 0),
+    `${tally(m)}, ${m.shown.effects} effects`,
+  );
+}
+const same = (e) => [e.type, e.time.toFixed(3), e.threatId ?? '', e.interceptorId ?? '', e.defenceId ?? '', e.debrisId ?? ''].join(' ');
+
+/** Starts the known game with the RUN button, paused, seen whole, with every event noted in `window.__log`. */
+async function startPaused() {
+  await tapButton('RUN');
+  await until('the run', (s) => s.phase.value === 'run');
+  await tapButton('Pause');
+  await state((s) => {
+    s.fitScenario();
+    window.__log = [];
+    window.__unlog?.();
+    window.__unlog = s.onEvents((events) => window.__log.push(...events));
+  });
+  await settle();
+}
+
+/** A finger, for drags: Playwright's touchscreen can only tap. */
+let cdp;
+async function finger(type, x, y) {
+  cdp ??= await context.newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+}
+
+// ---------------------------------------------------------------- the numbers a player reads and changes
+
+const speedOf = (group, kind) =>
+  state((s, [g, k]) => (g === 'launcher' ? s.catalog.value.launchers[k].speed : s.catalog.value.defences[k].weapon.speed) * 3.6, [group, kind]);
+const editorValue = (name) => page.getByRole('dialog', { name: 'Unit editor' }).getByRole('textbox', { name, exact: true }).inputValue();
+const editorKind = () => page.locator('.sc-editor-item[aria-pressed="true"]').textContent();
+const firstOf = (list, kind) => state((s, [l, k]) => s.scenario.value[l].find((u) => u.kind === k), [list, kind]);
+
+/** Opens the page again, as after closing the app. The browser's storage stays. */
+async function reload() {
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 30_000 });
+  if (!(await waitForHook(page, failures))) throw new Error('the app did not start again');
+  await withTimeout(page.evaluate(() => window.__sky.ready), 60_000, 'window.__sky.ready');
+}
+
+async function numbers() {
+  await freshGame();
+  await settle();
+
+  // The palette says what each unit can do, from the numbers.
+  const lines = () =>
+    page.locator('.sc-entry').evaluateAll((all) => Object.fromEntries(all.map((e) => [e.querySelector('.sc-entry-name').textContent.trim(), e.querySelector('.sc-entry-can').textContent.replace(/\s+/g, ' ').trim()])));
+  const wanted = {
+    Sites: { City: '100 hit points', Harbour: '120 hit points' },
+    Blue: { 'Radar station': 'no weapon, sees 300 km', 'Long-range battery': 'hits ballistic', 'High-altitude battery': 'hits ballistic', 'Short-range battery': 'hits cruise, drone, rocket' },
+    Red: { 'Ballistic launcher': '5500 km/h, up to 2000 km', 'Cruise launcher': '805 km/h, up to 1500 km', 'Drone launch site': '315 km/h, up to 1000 km', 'Rocket battery': '1980 km/h, up to 60 km' },
+  };
+  for (const [tab, some] of Object.entries(wanted)) {
+    await tapTab(tab);
+    await frames(2);
+    const shown = await lines();
+    const wrong = Object.entries(some).filter(([name, line]) => shown[name] !== line);
+    check(`the ${tab} palette says what every unit can do`, wrong.length === 0 && Object.values(shown).every((l) => l !== ''), JSON.stringify(shown));
+    await shot(`23-palette-${tab.toLowerCase()}`);
+  }
+
+  // A launcher's speed: stepper, unit editor, stored number and palette are one and the same.
+  const rocket = await firstOf('launchers', 'rocket');
+  await state((s, id) => s.select({ type: 'launcher', id }), rocket.id);
+  check('the launcher panel shows the speed in km/h', (await textbox('Speed').inputValue()) === '1980' && /km\/h/.test(await panel().innerText()));
+  await tapButton('Increase Speed');
+  check('a tap on + adds 10 km/h', (await textbox('Speed').inputValue()) === '1990' && Math.abs((await speedOf('launcher', 'rocket')) - 1990) < 1e-6, `${await speedOf('launcher', 'rocket')} km/h kept`);
+  await tapButton('Decrease Speed');
+  await tapButton('Decrease Speed');
+  check('a tap on - takes 10 km/h off', (await textbox('Speed').inputValue()) === '1970');
+  await shot('18-launcher-speed');
+  await tapButton('Edit numbers');
+  check('Edit numbers opens the unit editor on that kind', (await editorKind()).trim() === 'Rocket battery', await editorKind());
+  check('and the editor shows the same speed', (await editorValue('Speed')) === '1970', await editorValue('Speed'));
+  await tapButton('Close');
+  const battery = await firstOf('defences', 'mediumRange');
+  await state((s, id) => s.select({ type: 'defence', id }), battery.id);
+  const before = Number(await textbox('Interceptor speed').inputValue());
+  await tapButton('Decrease Interceptor speed');
+  check('the battery panel steps the interceptor speed by 10 km/h', Number(await textbox('Interceptor speed').inputValue()) === before - 10, `${before} to ${await textbox('Interceptor speed').inputValue()}`);
+  await tapButton('Edit numbers');
+  check('its Edit numbers opens the editor on the battery', (await editorKind()).trim() === 'Medium-range battery' && (await editorValue('Interceptor speed')) === String(before - 10));
+  await tapButton('Close');
+  await state((s) => s.select(null));
+  if (await button('Units').count()) await tapButton('Units');
+  await tapTab('Red');
+  await frames(2);
+  check('the palette follows an edited number', (await lines())['Rocket battery'] === '1970 km/h, up to 60 km', (await lines())['Rocket battery']);
+
+  // No speed in m/s anywhere: panels, palette (above) and every page of the editor. The climb rate is no speed over ground.
+  const metric = [];
+  for (const [group, list] of [['launcher', 'launchers'], ['defence', 'defences']]) {
+    for (const unit of await state((s, l) => [...new Map(s.scenario.value[l].map((u) => [u.kind, u])).values()], list)) {
+      await state((s, [type, id]) => s.select({ type, id }), [group, unit.id]);
+      await frames(2);
+      if (/m\/s/.test((await panel().textContent()).replace(/km\/h/g, ''))) metric.push(`panel ${unit.kind}`);
+    }
+  }
+  await state((s) => s.select(null));
+  await tapButton('Menu');
+  await tapButton('Unit editor');
+  for (const item of await page.locator('.sc-editor-item').all()) {
+    await item.tap();
+    for (const label of await page.locator('.sc-editor-label').allTextContents()) {
+      if (/m\/s/.test(label) && !/climb/i.test(label)) metric.push(`editor: ${label}`);
+    }
+  }
+  check('no speed is shown in m/s', metric.length === 0, metric.join('; '));
+  check('the editor says what its numbers are', (await page.locator('.sc-editor-note').textContent()) === 'Numbers are game values, not exact real data. Change them as you like.');
+  await tapButton('Close');
+
+  // Kept on the device to the last digit.
+  await reload();
+  await tapButton('Menu');
+  await tapButton('Unit editor');
+  await tapButton(/^Rocket battery/);
+  check('the speed is the same after the page is loaded again', (await editorValue('Speed')) === '1970', await editorValue('Speed'));
+  // The button asks "Really reset all?" for three seconds only, less than two careful taps can take
+  // where a frame takes half a second: two plain touches on the same spot, like a quick finger.
+  const reset = await button('Reset all').boundingBox();
+  const spot = [reset.x + reset.width / 2, reset.y + reset.height / 2];
+  await page.touchscreen.tap(...spot);
+  check('Reset all asks first', (await button('Really reset all?').count()) === 1 && Math.abs((await speedOf('launcher', 'rocket')) - 1970) < 1e-6);
+  await page.touchscreen.tap(...spot);
+  await frames(2);
+  const defaults = {};
+  for (const [name, kmh] of [['Drone launch site', '315'], ['Cruise launcher', '805'], ['Ballistic launcher', '5500'], ['Rocket battery', '1980']]) {
+    await page.locator('.sc-editor-item', { hasText: name }).tap();
+    defaults[name] = await editorValue('Speed');
+    if (defaults[name] !== kmh) defaults.wrong = true;
+  }
+  check('Reset all brings the default speeds: drone 315, cruise 805, ballistic 5500 km/h', !defaults.wrong, JSON.stringify(defaults));
+  await tapButton('Close');
+
+  // A run uses the new number: the same single rocket, first as it is, then slowed down in its panel.
+  const flight = async () => {
+    await tapButton('RUN');
+    await until('the run', (s) => s.phase.value === 'run');
+    const times = await page.evaluate(() => {
+      const { store } = window.__sky.game;
+      let [launched, landed] = [null, null];
+      while (store.phase.peek() === 'run' && landed === null) {
+        for (const e of store.advance(1)) {
+          if (e.type === 'launch') launched ??= e.time;
+          if (e.type === 'impact') landed ??= e.time;
+        }
+      }
+      return landed - launched;
+    });
+    await state((s) => s.endRun());
+    return times;
+  };
+  await freshGame();
+  await state((s) => {
+    for (const d of [...s.scenario.value.defences]) s.removeUnit(d.id);
+    for (const l of [...s.scenario.value.launchers]) if (l.kind !== 'rocket') s.removeUnit(l.id);
+  });
+  const usual = await flight();
+  await state((s) => s.select({ type: 'launcher', id: s.scenario.value.launchers[0].id }));
+  await textbox('Speed').fill('1500');
+  await textbox('Speed').press('Enter');
+  const slow = await flight();
+  check('a slower rocket arrives later in a new run', slow > usual + 1, `${usual.toFixed(1)} s at 1980 km/h, ${slow.toFixed(1)} s at 1500 km/h`);
+  await state((s) => s.resetCatalog());
+}
+
+// ---------------------------------------------------------------- the fan radar
+
+/**
+ * Whether a line is drawn at each place while the unit is selected: compares a picture
+ * with it selected to one with nothing selected. Null where a panel is in the way.
+ */
+async function linesAt(id, places) {
+  const picture = async () => {
+    // New ground lines are built in the background and take over when they are ready.
+    await frames(3);
+    await sleep(1500);
+    await frames(2);
+    return (await page.screenshot({ type: 'png' })).toString('base64');
+  };
+  const free = async (spots) => page.evaluate((all) => all.map((at) => at !== null && document.elementFromPoint(at.x, at.y)?.tagName === 'CANVAS'), spots);
+  const spots = [];
+  for (const p of places) spots.push(await project(p));
+  await state((s) => s.select(null));
+  const without = await picture();
+  const freeWithout = await free(spots);
+  await state((s, d) => s.select({ type: 'defence', id: d }), id);
+  const selected = await picture();
+  const freeWith = await free(spots);
+  imagePage ??= await context.newPage();
+  const seen = await imagePage.evaluate(
+    async ([a, b, at, dsf]) => {
+      const pixels = async (png) => {
+        const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const g = canvas.getContext('2d');
+        g.drawImage(bitmap, 0, 0);
+        return g.getImageData(0, 0, bitmap.width, bitmap.height);
+      };
+      const [one, two] = [await pixels(a), await pixels(b)];
+      return at.map((p) => {
+        if (!p) return 0;
+        let most = 0;
+        const reach = 4 * dsf;
+        for (let y = Math.round(p.y * dsf) - reach; y <= p.y * dsf + reach; y++) {
+          for (let x = Math.round(p.x * dsf) - reach; x <= p.x * dsf + reach; x++) {
+            if (x < 0 || y < 0 || x >= one.width || y >= one.height) continue;
+            const i = (y * one.width + x) * 4;
+            most = Math.max(most, Math.abs(one.data[i] - two.data[i]) + Math.abs(one.data[i + 1] - two.data[i + 1]) + Math.abs(one.data[i + 2] - two.data[i + 2]));
+          }
+        }
+        return most;
+      });
+    },
+    [without, selected, spots, Number(options.dsf)],
+  );
+  await page.bringToFront();
+  return seen.map((change, i) => (freeWithout[i] && freeWith[i] ? change > 60 : null));
+}
+
+/** The outline a battery's sensor should have on the ground, checked in the picture. */
+async function checkFanDrawn(what, unit, { facing, sector, sensorKm, weaponKm }) {
+  const at = (bearing, km) => towards(unit.pos, bearing, km * 1000);
+  const half = sector / 2;
+  const groups = {
+    'the arc': [-0.8, -0.5, -0.2, 0.2, 0.5, 0.8].map((k) => at(facing + k * half, sensorKm)),
+    'the two edges': [-1, 1].flatMap((k) => [0.35, 0.6].map((r) => at(facing + k * half, sensorKm * r))),
+    'the weapon circle': [30, 150, 210, 330].map((b) => at(b, weaponKm)),
+    'nothing outside the fan': [half + 25, half + 60, 180, -half - 60, -half - 25].map((b) => at(facing + b, sensorKm)),
+  };
+  const seen = await linesAt(unit.id, Object.values(groups).flat());
+  let from = 0;
+  for (const [name, places] of Object.entries(groups)) {
+    const part = seen.slice(from, (from += places.length)).filter((s) => s !== null);
+    const line = name !== 'nothing outside the fan';
+    check(`${what}: ${name}`, part.length >= 2 && part.every((s) => s === line), part.map((s) => (s ? 'line' : 'none')).join(' '));
+  }
+}
+
+const defenceNow = (id) => state((s, d) => s.scenario.value.defences.find((x) => x.id === d), id);
+
+async function fan() {
+  await freshGame();
+  await settle();
+  const { launchers } = await state((s) => s.scenario.value);
+  /** The middle of the attack by number of rounds, as seen from a unit. */
+  const attackFrom = (pos) => {
+    let [x, y, z] = [0, 0, 0];
+    for (const l of launchers) {
+      const rounds = l.orders.reduce((sum, o) => sum + o.count, 0);
+      x += rounds * Math.cos(l.pos.lat * DEG) * Math.cos(l.pos.lon * DEG);
+      y += rounds * Math.cos(l.pos.lat * DEG) * Math.sin(l.pos.lon * DEG);
+      z += rounds * Math.sin(l.pos.lat * DEG);
+    }
+    return bearingTo(pos, { lat: Math.atan2(z, Math.hypot(x, y)) / DEG, lon: Math.atan2(y, x) / DEG });
+  };
+
+  const high = await firstOf('defences', 'highAltitude');
+  await look({ north: 0, east: 0, height: 1_060_000, pitch: -90 }, high.pos);
+  check('the high-altitude battery faces the attack after a quick start', apart(high.facingDeg, attackFrom(high.pos)) < 10, `faces ${high.facingDeg.toFixed(0)}, attack at ${attackFrom(high.pos).toFixed(0)}`);
+  await checkFanDrawn('high-altitude fan, 250 km', high, { facing: high.facingDeg, sector: 120, sensorKm: 250, weaponKm: 150 });
+  await shot('20-high-altitude-fan');
+
+  const long = await firstOf('defences', 'longRange');
+  await look({ north: 0, east: 0, height: 680_000, pitch: -90 }, long.pos);
+  check('the long-range battery faces the attack after a quick start', apart(long.facingDeg, attackFrom(long.pos)) < 10, `faces ${long.facingDeg.toFixed(0)}, attack at ${attackFrom(long.pos).toFixed(0)}`);
+  await checkFanDrawn('long-range fan, 160 km', long, { facing: long.facingDeg, sector: 120, sensorKm: 160, weaponKm: 120 });
+  await shot('19-long-range-fan');
+
+  const radar = () => pairs('Radar fan');
+  const degrees = (deg) => `${Math.round(deg) % 360}\u00b0`;
+  check('its panel shows sector and facing', JSON.stringify(await radar()) === JSON.stringify({ Sector: '120\u00b0', Facing: degrees(long.facingDeg) }), JSON.stringify(await radar()));
+  check(
+    'its panel says it can hit ballistic missiles only',
+    JSON.stringify(await pairs('Can hit')) === JSON.stringify({ Ballistic: '45%', Cruise: 'no', Drone: 'no', Rocket: 'no' }),
+    JSON.stringify(await pairs('Can hit')),
+  );
+
+  // Point it somewhere clearly else, by a tap on the map.
+  const bearing = wrap(long.facingDeg + 130);
+  await tapButton('Face...');
+  check('Face... arms the tool', (await state((s) => s.tool.value.type)) === 'face' && /Tap the map where the radar should point/.test(await page.locator('.sc-banner').innerText()));
+  await shot('22-face-armed');
+  await tapPlace(towards(long.pos, bearing, 90_000), 'the place to look at');
+  const turned = await defenceNow(long.id);
+  check('the next tap turns the fan there', apart(turned.facingDeg, bearing) < 2 && (await state((s) => s.tool.value.type)) === 'none', `wanted ${bearing.toFixed(1)}, faces ${turned.facingDeg.toFixed(1)}`);
+  check('the panel shows the new facing', (await radar()).Facing === degrees(turned.facingDeg), (await radar()).Facing);
+  await checkFanDrawn('turned fan', long, { facing: turned.facingDeg, sector: 120, sensorKm: 160, weaponKm: 120 });
+  await tapButton('Turn left 15 degrees');
+  const left = (await defenceNow(long.id)).facingDeg;
+  await tapButton('Turn right 15 degrees');
+  await tapButton('Turn right 15 degrees');
+  const right = (await defenceNow(long.id)).facingDeg;
+  check('the turn buttons turn it by 15 degrees', apart(left, turned.facingDeg - 15) < 1e-6 && apart(right, turned.facingDeg + 15) < 1e-6, `${turned.facingDeg.toFixed(1)}, left ${left.toFixed(1)}, right twice ${right.toFixed(1)}`);
+  await tapButton('Face...');
+  check('back disarms the face tool and keeps the unit', (await page.evaluate(() => window.__skyOnBack())) === true && (await state((s, id) => s.tool.value.type === 'none' && s.selection.value?.id === id, long.id)));
+
+  await tapButton('5 km');
+  await until('coverage', (s) => s.coverage.value !== null && s.busy.value === null, null, 60_000);
+  await settle();
+  const { outline } = await state((s) => s.coverage.value);
+  const far = outline.filter((p) => Math.hypot(p.lon - long.pos.lon, p.lat - long.pos.lat) > 0.01);
+  const outside = far.filter((p) => apart(bearingTo(long.pos, p), right) > 60.5);
+  const starts = [outline[0], outline.at(-1)].every((p) => Math.hypot(p.lon - long.pos.lon, p.lat - long.pos.lat) < 1e-3);
+  const widest = Math.max(...far.map((p) => apart(bearingTo(long.pos, p), right)));
+  check('its coverage shape is the same fan', far.length > 20 && outside.length === 0 && starts && widest > 55, `${far.length} points, up to ${widest.toFixed(1)} degrees off the middle`);
+  await shot('21-fan-coverage');
+  await tapButton('Hide');
+
+  // 360 degrees in the unit editor: an ordinary ring again.
+  await tapButton('Edit numbers');
+  check('the unit editor shows the Sensor sector', (await editorValue('Sensor sector')) === '120');
+  await textbox('Sensor sector').fill('360');
+  await textbox('Sensor sector').press('Enter');
+  await shot('27-editor-sector');
+  await tapButton('Close');
+  const around = [20, 80, 140, 200, 260, 320].map((b) => towards(long.pos, b, 160_000));
+  const ring = (await linesAt(long.id, around)).filter((s) => s !== null);
+  check('a sector of 360 draws a full ring', ring.length >= 4 && ring.every(Boolean), ring.map((s) => (s ? 'line' : 'none')).join(' '));
+  check('and its panel has no fan to point', (await panel().getByRole('group', { name: 'Radar fan' }).count()) === 0 && (await button('Face...').count()) === 0);
+  await state((s) => s.resetCatalog());
+
+  // Nothing of it works during a run.
+  await tapButton('RUN');
+  await until('the run', (s) => s.phase.value === 'run');
+  await tapButton('Pause');
+  await state((s, id) => s.select({ type: 'defence', id }), long.id);
+  await frames(2);
+  const buttons = (await button('Face...').count()) + (await button(/^Turn (left|right) 15 degrees$/).count());
+  const refused = await state((s, id) => s.setFacing(id, 10), long.id);
+  check('during a run the fan is shown but cannot be turned', buttons === 0 && refused === false && (await defenceNow(long.id)).facingDeg === right && (await radar()).Facing === degrees(right), `${buttons} buttons`);
+  await state((s) => s.select(null));
+  await tapButton('END');
+
+  // A whole game with everything in it. The high-altitude battery usually gets every ballistic
+  // missile first; told to hold its fire, it leaves them to the long-range battery.
+  await state((s, id) => s.select({ type: 'defence', id }), high.id);
+  await tapButton('Hold fire');
+  await state((s) => s.select(null));
+  await tapButton('RUN');
+  await until('the run', (s) => s.phase.value === 'run');
+  const shots = (await runToEnd()).filter((e) => e.by !== undefined);
+  const longShots = shots.filter((e) => e.by === 'longRange');
+  const others = new Set(shots.map((e) => e.at));
+  check(
+    'in a whole game the long-range battery fires, and at ballistic missiles only',
+    longShots.length > 0 && longShots.every((e) => e.at === 'ballistic') && ['cruise', 'drone', 'rocket'].every((kind) => others.has(kind)),
+    `${longShots.length} of ${shots.length} shots; shot at by any battery: ${[...others].join(', ')}`,
+  );
+  await page.getByRole('dialog', { name: 'Report' }).waitFor();
+  await tapButton('Back to planning');
+}
+
+// ---------------------------------------------------------------- going back in time
+
+/** Plays the known game through once, unseen, and returns the start of its ten busiest seconds. */
+const busiest = () =>
+  page.evaluate(async () => {
+    const { store } = window.__sky.game;
+    await window.__sky.game.start();
+    const times = [];
+    while (store.phase.peek() === 'run') {
+      for (const e of store.advance(10)) if (['interceptorLaunched', 'intercept', 'miss', 'impact'].includes(e.type)) times.push(e.time);
+    }
+    store.endRun();
+    const inTen = (t) => times.filter((x) => x > t && x <= t + 10).length;
+    return times.map((t) => t - 0.5).filter((t) => t > 100 && t < times.at(-1) - 80).reduce((a, b) => (inTen(b) > inTen(a) ? b : a));
+  });
+
+async function rewinding() {
+  await freshGame();
+  const fight = await busiest();
+  await startPaused();
+  // The speed that Play must not go back to after a rewind.
+  await tapButton('16x');
+  await tapButton('Pause');
+  await state((s, t) => s.advance(t - s.sim.value.time), fight);
+  const early = await moment();
+  checkOnScreen('before', early, false);
+  await state((s) => {
+    window.__log.length = 0;
+    s.advance(10);
+  });
+  const late = await moment();
+  const first = (await page.evaluate(() => window.__log.splice(0))).map(same);
+  check('ten seconds later things have moved on', inTheAir(late) !== inTheAir(early) && Math.abs(late.time - early.time - 10) < 1e-6 && first.length >= 3, `${first.length} events`);
+  await shot('15-run-controls');
+
+  await tapButton('Back 10 seconds');
+  const back = await moment();
+  check('Back 10 seconds turns the clock back and pauses', Math.abs(back.time - early.time) < 0.051 && back.scale === 0 && back.clock === clockText(back.time) && (await button('Play').count()) === 1, `${late.time.toFixed(2)} to ${back.time.toFixed(2)} s, clock ${back.clock}`);
+  check('everything in the air is where it was then', inTheAir(back) === inTheAir(early), tally(back));
+  check('the end of the timeline stays', back.reached === late.reached);
+  checkOnScreen('after going back', back);
+  await tapButton('Play');
+  check('Play goes on at 1x', (await state((s) => s.timeScale.value)) === 1);
+  await until('the run to go on', (s, t) => s.sim.value.time > t + 1, back.time);
+  await tapButton('Pause');
+  await state((s, t) => s.sim.value.time < t && s.advance(t - s.sim.value.time), late.time);
+  const again = (await page.evaluate(() => window.__log.splice(0))).filter((e) => e.time <= late.time + 1e-6).map(same);
+  check('played again, the same events happen', JSON.stringify(again) === JSON.stringify(first), `${first.length} events, then ${again.length}`);
+  const there = await moment();
+  check('and lead to the same moment', there.time > late.time + 0.01 || inTheAir(there) === inTheAir(late), tally(there));
+
+  await timeline();
+  await otherDecision();
+}
+
+/** From a run that has been going for a while: the strip under the top bar. */
+async function timeline() {
+  await state((s) => s.advance(60));
+  await tapButton('Timeline');
+  const strip = page.getByRole('region', { name: 'Timeline' });
+  check('a tap on the clock opens the timeline', (await strip.count()) === 1);
+  const end = await moment();
+  const slider = page.getByRole('slider', { name: 'Timeline position' });
+  const box = await slider.boundingBox();
+  const y = box.y + box.height / 2;
+  // The middle of the thumb travels between half its width from either end.
+  const x = (share) => box.x + 14 + share * (box.width - 28);
+  const drag = async (from, to) => {
+    await finger('touchStart', x(from), y);
+    const times = [];
+    for (let i = 1; i <= 8; i++) {
+      await finger('touchMove', x(from + ((to - from) * i) / 8), y);
+      await sleep(150);
+      times.push(await state((s) => s.sim.value.time));
+    }
+    return times;
+  };
+  const follows = async (what, share) => {
+    const m = await moment();
+    const wanted = share * end.reached;
+    const shown = await strip.locator('.sc-time-at').textContent();
+    check(`${what}: the clock follows the finger`, Math.abs(m.time - wanted) < end.reached * 0.02 + 0.1 && m.scale === 0 && m.reached === end.reached, `wanted about ${wanted.toFixed(1)} s, at ${m.time.toFixed(1)} of ${m.reached.toFixed(1)} s`);
+    check(`${what}: clock and slider agree with it`, m.clock === clockText(m.time) && shown === m.clock, `${m.clock}, ${shown}`);
+    check(`${what}: no event from later is listed`, m.lateEvents === 0);
+    checkOnScreen(what, m);
+    return m;
+  };
+  // Well before the end, and then half of the way back to it: a finger has to go some way before it counts as a drag.
+  const target = 0.6;
+  const times = await drag(1, target);
+  check('the run moves while the finger does', new Set(times.map((t) => t.toFixed(1))).size >= 4 && times.at(-1) < end.time - 10, times.map((t) => t.toFixed(0)).join(' '));
+  await shot('16-timeline-dragged-back');
+  await finger('touchEnd');
+  await follows('dragged back', target);
+  const forward = target + (1 - target) * 0.5;
+  await drag(target, forward);
+  await finger('touchEnd');
+  await follows('dragged forward', forward);
+  // Past the end: the slider stops there.
+  await drag(forward, 1.05);
+  await finger('touchEnd');
+  const m = await moment();
+  check('at the right end the run is back where it was', Math.abs(m.time - end.time) < 0.051 && inTheAir(m) === inTheAir(end), tally(m));
+  await tapButton('Back 60 s');
+  const minute = await moment();
+  check('Back 60 s goes back a minute', Math.abs(end.time - 60 - minute.time) < 0.051, `${end.time.toFixed(1)} to ${minute.time.toFixed(1)} s`);
+  const answer = await page.evaluate(() => window.__skyOnBack());
+  await frames(2);
+  check('back closes the timeline and leaves the run alone', answer === true && (await strip.count()) === 0 && (await state((s) => s.phase.value)) === 'run');
+}
+
+/** Back, then another order to a battery: what had been the future is gone. */
+async function otherDecision() {
+  await skipUntil('a medium-range battery with work to do', (s) => s.sim.value.threats.some((t) => t.kind !== 'ballistic' && t.seen && t.timeToImpact < 90));
+  await state((s) => s.advance(40));
+  const later = await moment();
+  await tapButton('Back 10 seconds');
+  await tapButton('Back 10 seconds');
+  const now = await moment();
+  const battery = await state((s) => s.sim.value.defences.find((d) => d.kind === 'mediumRange' && d.alive) ?? s.sim.value.defences.find((d) => d.alive && d.ammo > 0));
+  await state((s, id) => s.select({ type: 'defence', id }), battery.id);
+  await tapButton('Hold fire');
+  const cut = await moment();
+  check('another decision makes now the end of the timeline', cut.reached === cut.time && cut.time === now.time && cut.reached < later.reached, `end was ${later.reached.toFixed(1)}, is ${cut.reached.toFixed(1)} s`);
+  await tapButton('Back 10 seconds');
+  check('it is forgotten when going back before it', (await state((s, id) => s.sim.value.defences.find((d) => d.id === id).mode, battery.id)) === 'auto');
+  await state((s, t) => s.advance(t - s.sim.value.time), cut.time);
+  check('and comes back when its time comes again', (await state((s, id) => s.sim.value.defences.find((d) => d.id === id).mode, battery.id)) === 'hold');
+  await state((s) => s.select(null));
+  await page.evaluate(() => window.__log.splice(0));
+  await runToEnd();
+  await page.getByRole('dialog', { name: 'Report' }).waitFor();
+  const fired = await page.evaluate((id) => window.__log.filter((e) => e.type === 'interceptorLaunched' && e.defenceId === id).length, battery.id);
+  check('the battery holds its fire to the end of the run', fired === 0, `${fired} fired`);
+  await tapButton('Back to planning');
+}
+
+/** On the report: half a minute back, and on to the same report. */
+async function reportRewind() {
+  const read = () => page.evaluate(() => JSON.stringify(window.__sky.game.report()));
+  const [first, shown] = [await read(), await page.getByRole('dialog', { name: 'Report' }).innerText()];
+  const at = await state((s) => s.sim.value.time);
+  await tapButton('Rewind 30 s');
+  const m = await moment();
+  check('Rewind 30 s goes from the report back into the run', m.phase === 'run' && m.scale === 0 && at - 30 - m.time < 1 && m.time <= at - 29.9 && (await page.getByRole('dialog', { name: 'Report' }).count()) === 0, `${at.toFixed(1)} to ${m.time.toFixed(1)} s`);
+  checkOnScreen('after the report', m);
+  await tapButton('Play');
+  await until('the run to go on', (s, t) => s.sim.value.time > t, m.time);
+  await tapButton('16x');
+  await until('the report again', (s) => s.phase.value === 'report', null, 90_000);
+  await page.getByRole('dialog', { name: 'Report' }).waitFor();
+  check('played to its end again, it is the same report', (await read()) === first && (await page.getByRole('dialog', { name: 'Report' }).innerText()) === shown);
+}
+
+/** 240x and "Skip to the action". */
+async function fastForward() {
+  await freshGame();
+  await startPaused();
+  const from = await state((s) => s.sim.value.time);
+  await tapButton('240x');
+  const rate = await page.evaluate(async () => {
+    const { store } = window.__sky.game;
+    const [t, real] = [store.sim.peek().time, performance.now()];
+    while (performance.now() - real < 1500 && store.phase.peek() === 'run') await new Promise(requestAnimationFrame);
+    return ((store.sim.peek().time - t) / (performance.now() - real)) * 1000;
+  });
+  check('240x is on', (await state((s) => s.timeScale.value)) === 240);
+  const reached = `${rate.toFixed(0)} simulated seconds a second here`;
+  // The rules get so much time per drawn frame: with the sharp map on, this machine draws too few.
+  if (options.online) console.log(`     240x: ${reached}, not judged with --online`);
+  else check('240x runs much faster than 60x', rate > 90, reached);
+  await tapButton('Pause');
+  check('and got ahead', (await state((s) => s.sim.value.time)) > from + 60);
+  await tapButton('Timeline');
+  for (let i = 0; i < 40 && (await state((s) => s.sim.value.time)) > 0; i++) await tapButton('Back 60 s');
+  check('Back 60 s stops at the start', (await state((s) => s.sim.value.time)) === 0);
+  await tapButton('Timeline');
+
+  // A skip is over in a moment here: hold the clock's drive to see one, and to stop it by hand.
+  await page.evaluate(() => {
+    const { store } = window.__sky.game;
+    window.__tick = store.tick;
+    store.tick = () => undefined;
+  });
+  await tapButton('Skip to the action');
+  check('a skip says so', (await state((s) => s.skipping.value)) && /Skipping to the action/.test(await page.locator('.sc-skipping').innerText()));
+  await shot('17-skip-in-progress');
+  await tapButton('Stop skipping');
+  check('Stop skipping stops it', await state((s) => !s.skipping.value && s.timeScale.value === 1));
+  await tapButton('Pause');
+  await page.evaluate(() => (window.__sky.game.store.tick = window.__tick));
+
+  const isAction = (e) => e.type === 'interceptorLaunched' || e.type === 'gunBurst' || e.type === 'impact' || (e.type === 'intercept' && e.by === 'gun');
+  const gaps = () =>
+    page.evaluate(() => {
+      window.__gaps = [];
+      let last = performance.now();
+      const { scene } = window.__sky.viewer;
+      window.__stopGaps = scene.postRender.addEventListener(() => {
+        const now = performance.now();
+        window.__gaps.push(now - last);
+        last = now;
+      });
+    });
+  await gaps();
+  await frames(8);
+  const usual = await page.evaluate(() => (window.__stopGaps(), Math.max(...window.__gaps.slice(1))));
+  let worst = 0;
+  for (let round = 1; round <= 3; round++) {
+    await page.evaluate(() => window.__log.splice(0));
+    await gaps();
+    await tapButton('Skip to the action');
+    await until('the skip to end', (s) => !s.skipping.value, null, 60_000);
+    const log = await page.evaluate(() => window.__log.splice(0));
+    await tapButton('Pause');
+    worst = Math.max(worst, await page.evaluate(() => (window.__stopGaps(), Math.max(...window.__gaps))));
+    const at = log.findIndex(isAction);
+    check(`skip ${round} ends at the first shot or impact`, at >= 0 && log.slice(0, at).every((e) => !isAction(e)), at < 0 ? 'none' : `${log[at].type} at ${log[at].time.toFixed(1)} s`);
+  }
+  check('the screen went on being drawn while skipping', worst < Math.max(1200, 5 * usual), `longest gap ${worst.toFixed(0)} ms, otherwise up to ${usual.toFixed(0)} ms`);
+  await tapButton('END');
+}
+
+// ---------------------------------------------------------------- the sharp map
+
+/** How much fine detail there is in the middle of a picture. */
+const sharpness = async (page2, png) =>
+  page2.evaluate(async (base64) => {
+    const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+    const [w, h] = [Math.floor(bitmap.width * 0.4), Math.floor(bitmap.height * 0.5)];
+    const canvas = new OffscreenCanvas(w, h);
+    const g = canvas.getContext('2d');
+    g.drawImage(bitmap, -bitmap.width * 0.3, -bitmap.height * 0.25);
+    const { data } = g.getImageData(0, 0, w, h);
+    const luma = (x, y) => 0.3 * data[(y * w + x) * 4] + 0.6 * data[(y * w + x) * 4 + 1] + 0.1 * data[(y * w + x) * 4 + 2];
+    let sum = 0;
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) sum += Math.abs(4 * luma(x, y) - luma(x - 1, y) - luma(x + 1, y) - luma(x, y - 1) - luma(x, y + 1));
+    return sum / (w * h);
+  }, png.toString('base64'));
+
+/** A flat place far from the demo areas: what is sharp there is the picture, not the relief. */
+const FLAT = { lon: -0.12, lat: 51.45, height: 14_000, heading: 0, pitch: -50, roll: 0 };
+const CREDIT = 'EOxCloudless https://cloudless.eox.at by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2016), CC BY 4.0';
+
+/** All land, no coast or cloud, and nothing of the demo areas: what is sharp here is the satellite picture. */
+const WIDE = { lon: -4, lat: 40, height: 700_000, heading: 0, pitch: -90, roll: 0 };
+/** The part that tries the real service is drawn at two device pixels to the CSS pixel, as on a phone. */
+const PHONE_DSF = 2;
+/**
+ * The least detail the pictures must have there. Measured on 23 December 2026, version 0.1.0's map first:
+ * the opening globe 3.8, now 6.6; the wide view 8.3, now 14.1. The limits are about half way.
+ */
+const LEAST_DETAIL = { globe: 5, wide: 11 };
+
+/** In the page: every map picture on the drawn terrain tiles, and how wide it is compared with its tile. */
+const picturesOnGlobe = () => {
+  const { viewer } = window.__sky;
+  const all = [];
+  for (const tile of viewer.scene.globe._surface._tilesToRender) {
+    for (const { readyImagery: picture } of tile.data.imagery) {
+      if (!picture) continue;
+      const url = String(picture.imageryLayer.imageryProvider.url ?? '');
+      const layer = url.includes('eox.at') ? 'streamed' : url.includes('basemap') ? 'base' : 'other';
+      all.push({ layer, level: picture.level, tileLevel: tile.level, share: picture.rectangle.width / tile.rectangle.width });
+    }
+  }
+  return all;
+};
+
+/** The app in a page of its own, as a player first opens it: no URL parameter, everything at its default. */
+async function sharpMap(reachable) {
+  const what = reachable ? 'sharp map' : 'sharp map with its host blocked';
+  const hosts = new Set(reachable ? [...allowedHosts, DETAIL_HOST] : allowedHosts);
+  const own = await openPage({
+    roots: [dist],
+    width: Number(options.width),
+    height: Number(options.height),
+    dsf: reachable ? PHONE_DSF : Number(options.dsf),
+    touch: true,
+    allowedHosts: hosts,
+  });
+  const view = own.page;
+  view.setDefaultTimeout(30_000);
+  const tap = (name) => view.getByRole('button', { name, exact: true }).first().tap();
+  const option = (name) => view.getByRole('group', { name: 'Sharp map when online' }).getByRole('button', { name, exact: true });
+  const loaded = async () => {
+    await view.evaluate(() => new Promise((resolve) => setTimeout(resolve, 1500)));
+    return view.evaluate(() => window.__sky.whenTilesLoaded(90_000));
+  };
+  const detail = () => view.evaluate(() => window.__sky.detailState());
+  const picture = (name) => view.screenshot({ path: path.join(out, `${name}.png`), type: 'png', timeout: 90_000 });
+  const creditLine = () =>
+    view.evaluate((credit) => {
+      const line = document.querySelector('.cesium-widget-credits');
+      const text = (line?.innerText ?? '').replace(/\s+/g, ' ');
+      const box = line?.getBoundingClientRect();
+      const links = [...(line?.querySelectorAll('a') ?? [])].map((a) => a.href);
+      return { full: text.includes(credit), linked: links.includes('https://cloudless.eox.at/'), inside: box !== undefined && box.right <= innerWidth && box.bottom <= innerHeight + 1 && line.scrollWidth <= line.clientWidth + 1, text };
+    }, CREDIT);
+  try {
+    await view.goto(own.pageUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    if (!(await waitForHook(view, own.failures))) throw new Error(`${what}: the app did not start`);
+    await withTimeout(view.evaluate(() => window.__sky.ready), 60_000, 'window.__sky.ready');
+    await tap('Skip');
+    if (reachable) await view.waitForFunction(() => window.__sky.detailState().inUse, null, { timeout: 30_000 });
+    if (reachable) {
+      await wideViews(view, loaded, picture);
+      await evenSea(view, loaded, picture);
+    } else await levelOfDetail(view, loaded);
+    await view.evaluate((v) => window.__sky.setCamera(v), FLAT);
+    check(`${what}: the view loads`, await loaded());
+    if (reachable) {
+      const streamed = (await view.evaluate(picturesOnGlobe)).filter((p) => p.layer === 'streamed');
+      const levels = [...new Set(streamed.map((p) => `${p.level} on ${p.tileLevel}`))].join(', ');
+      check('sharp map: close up too, its pictures are one level finer than the terrain tiles', streamed.length > 10 && streamed.every((p) => p.level === p.tileLevel + 1), `${streamed.length} pictures, level ${levels}`);
+      check('sharp map: the layers it hides are not on the globe', (await hiddenLayers(view)).every((l) => !l.show), JSON.stringify(await hiddenLayers(view)));
+      const on = await sharpness(imagePage, await picture('25-sharp-map-on'));
+      const credit = await creditLine();
+      check('sharp map: its credit is on the map, in full', credit.full && credit.linked && credit.inside, credit.text);
+      await tap('Menu');
+      await tap('Credits');
+      check('sharp map: and in the credits list', (await view.locator('.sc-credits').innerText()).includes(CREDIT));
+      await tap('Back');
+      await tap('Settings');
+      await option('Off').tap();
+      check('sharp map: the switch turns it off', !(await detail()).inUse && (await option('Off').getAttribute('aria-pressed')) === 'true');
+      await tap('Close the menu');
+      check('sharp map: without it, the layers below are back', (await loaded()) && (await hiddenLayers(view)).every((l) => l.show), JSON.stringify(await hiddenLayers(view)));
+      const off = await sharpness(imagePage, await picture('26-sharp-map-off'));
+      check('sharp map: the picture is far sharper with it', on > 2.5 * off, `detail ${on.toFixed(1)} against ${off.toFixed(1)}`);
+      check('sharp map: the credit goes with it', !(await creditLine()).full);
+      await tap('Menu');
+      await tap('Settings');
+      await option('On').tap();
+      await view.waitForFunction(() => window.__sky.detailState().inUse, null, { timeout: 30_000 });
+      check('sharp map: and on again', (await detail()).inUse);
+      await loaded();
+      await picture('28-settings-sharp-map');
+      await tap('Close the menu');
+      await loseService(view, loaded, detail, hosts);
+      const asked = own.hostCounts.get(DETAIL_HOST) ?? 0;
+      const lost = own.failures.filter((f) => f.includes(DETAIL_HOST));
+      own.failures.splice(0, own.failures.length, ...own.failures.filter((f) => !f.includes(DETAIL_HOST)));
+      if (lost.length) console.log(`     the picture service did not answer properly ${lost.length} times: ${lost[0].slice(0, 200)}`);
+      // The service or the way to it can drop a request; that is not the game's fault, as long as it is rare.
+      check('sharp map: the picture service answered', asked > 10 && lost.length <= asked * 0.1, `${asked} requests`);
+    } else {
+      // Long enough for a second try at the service, 30 s after the first.
+      await sleep(35_000);
+      const asked = own.hostCounts.get(DETAIL_HOST) ?? 0;
+      check(`${what}: it asks now and then, not all the time`, asked >= 1 && asked <= 4, `${asked} requests`);
+      const { inUse, mayFetch } = await detail();
+      check(`${what}: the bundled map stays, and no message comes up`, !inUse && !mayFetch && (await view.locator('.sc-toast').count()) === 0 && !(await creditLine()).full);
+      await tap('Menu');
+      await tap('Settings');
+      await option('Off').tap();
+      check(`${what}: the switch still works`, (await view.evaluate(() => window.__sky.game.store.settings.peek().onlineImagery)) === false);
+      await picture('24-settings');
+    }
+    check(`${what}: nothing goes wrong in the page`, own.failures.filter((f) => !(options.offline && f.includes('amazonaws'))).length === 0, own.failures.slice(0, 3).join('; '));
+  } finally {
+    await own.close();
+  }
+}
+
+/** The level-of-detail target of the default preset (medium, src/app/quality.ts), looking down and along the ground. */
+async function levelOfDetail(view, loaded) {
+  const target = async (pitch) => {
+    await view.evaluate((p) => window.__sky.setCamera({ lon: 10, lat: 50, height: 20_000, heading: 0, pitch: p, roll: 0 }), pitch);
+    await view.evaluate(() => new Promise((resolve) => setTimeout(resolve, 1500)));
+    return view.evaluate(() => window.__sky.viewer.scene.globe.maximumScreenSpaceError);
+  };
+  const [down, along, again] = [await target(-90), await target(-10), await target(-90)];
+  check('the map is drawn finest looking down, half as fine along the ground, and finest again', down === 1.5 && along === 3 && again === 1.5, [down, along, again].join(', '));
+  const quality = await view.evaluate(() => ({ preset: window.__sky.sources.quality, ratio: window.__sky.viewer.scene.drawingBufferWidth / innerWidth }));
+  check('that is the default quality', quality.preset === 'medium' && Math.abs(quality.ratio - Math.min(Number(options.dsf), 2)) < 0.01, JSON.stringify(quality));
+  await loaded();
+}
+
+/** What a player sees first, and then coming down: the bundled map, and the streamed one over it. */
+async function wideViews(view, loaded, picture) {
+  check('the opening globe loads', await loaded());
+  const base = (await view.evaluate(picturesOnGlobe)).filter((p) => p.layer === 'base');
+  const levels = [...new Set(base.map((p) => `${p.level} on ${p.tileLevel}`))].join(', ');
+  check('the opening globe: its pictures are half as wide as its terrain tiles', base.length > 10 && base.every((p) => Math.abs(p.share - 0.5) < 1e-6), `${base.length} pictures, level ${levels}`);
+  check('the opening globe asks the picture service for nothing', !(await view.evaluate(picturesOnGlobe)).some((p) => p.layer === 'streamed') && !(await view.evaluate(() => window.__sky.detailState().showing)));
+  const globe = await sharpness(imagePage, await picture('30-opening-globe'));
+  check('the opening globe is sharp', globe > LEAST_DETAIL.globe, `detail ${globe.toFixed(1)}, at least ${LEAST_DETAIL.globe}`);
+  // One picture of this view gets lost on its way, as happens on a mobile network.
+  let lost = null;
+  let askedAgain = 0;
+  await view.route(/\/WGS84\/7\//, (route) => {
+    if (route.request().url() === lost) askedAgain++;
+    if (lost !== null) return route.fallback();
+    lost = route.request().url();
+    return route.abort('connectionreset');
+  });
+  await view.evaluate((v) => window.__sky.setCamera(v), WIDE);
+  check('sharp map from 700 km: the view loads', await loaded());
+  const streamed = (await view.evaluate(picturesOnGlobe)).filter((p) => p.layer === 'streamed');
+  const wide = [...new Set(streamed.map((p) => `${p.level} on ${p.tileLevel}`))].join(', ');
+  check('sharp map from 700 km: its pictures are one level finer than the terrain tiles', streamed.length > 10 && streamed.every((p) => p.level === p.tileLevel + 1), `${streamed.length} pictures, level ${wide}`);
+  await view.unroute(/\/WGS84\/7\//);
+  check('sharp map from 700 km: a picture lost on the way is asked for once more', lost !== null && askedAgain === 1, `${lost?.split('/WGS84/')[1]}, ${askedAgain} more`);
+  const detail = await sharpness(imagePage, await picture('29-sharp-map-700-km'));
+  await view.bringToFront();
+  check('sharp map from 700 km: the picture is sharp', detail > LEAST_DETAIL.wide, `detail ${detail.toFixed(1)}, at least ${LEAST_DETAIL.wide}`);
+}
+
+/** Off a coast, in the service's darker water near land and in its flat colour further out. */
+const COAST = { lon: 146.6, lat: -42.1, height: 700_000, heading: 0, pitch: -90, roll: 0 };
+const WATER = { near: { lon: 144.95, lat: -42.6 }, far: { lon: 143.9, lat: -42.9 } };
+
+/** The service's own pictures have a dark collar of water round every coast: the game evens it out. */
+async function evenSea(view, loaded, picture) {
+  await view.evaluate((v) => window.__sky.setCamera(v), COAST);
+  check('sharp map of an island: the view loads', await loaded());
+  const spots = await view.evaluate((places) => {
+    const { scene } = window.__sky.viewer;
+    const { ellipsoid } = scene.globe;
+    return places.map(({ lon, lat }) => {
+      const at = scene.cartesianToCanvasCoordinates(ellipsoid.cartographicToCartesian({ longitude: (lon * Math.PI) / 180, latitude: (lat * Math.PI) / 180, height: 0 }));
+      return { x: at.x, y: at.y, free: document.elementFromPoint(at.x, at.y)?.tagName === 'CANVAS' };
+    });
+  }, [WATER.near, WATER.far]);
+  const png = (await picture('31-sharp-map-island')).toString('base64');
+  const [near, far] = await imagePage.evaluate(
+    async ([base64, places, dsf]) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const g = canvas.getContext('2d');
+      g.drawImage(bitmap, 0, 0);
+      return places.map(({ x, y }) => {
+        const { data } = g.getImageData(x * dsf - 5, y * dsf - 5, 10, 10);
+        return [0, 1, 2].map((c) => Math.round(data.reduce((sum, v, i) => (i % 4 === c ? sum + v : sum), 0) / 100));
+      });
+    },
+    [png, spots, PHONE_DSF],
+  );
+  await view.bringToFront();
+  const difference = Math.hypot(...near.map((v, i) => v - far[i]));
+  check('sharp map of an island: the sea has one colour, near the coast and further out', spots.every((s) => s.free) && difference < 8, `${near} and ${far}`);
+}
+
+/** The demo areas and the relief shading, which the streamed pictures cover completely. */
+const hiddenLayers = (view) =>
+  view.evaluate(() => {
+    const { imageryLayers } = window.__sky.viewer;
+    return Array.from({ length: imageryLayers.length }, (_, i) => imageryLayers.get(i))
+      .map((layer) => ({ url: String(layer.imageryProvider.url ?? ''), show: layer.show }))
+      .filter((l) => /hillshade|theaters/.test(l.url));
+  });
+
+/** The picture service goes away over a demo area, as in a tunnel, and comes back. */
+async function loseService(view, loaded, detail, hosts) {
+  await view.evaluate((a) => window.__sky.setCamera({ lon: a.lon, lat: a.lat, height: 20_000, heading: 0, pitch: -60, roll: 0 }), area);
+  check('sharp map: a demo area loads', (await loaded()) && (await hiddenLayers(view)).every((l) => !l.show));
+  hosts.delete(DETAIL_HOST);
+  await view.evaluate(() => window.dispatchEvent(new Event('offline')));
+  const back = await loaded();
+  const gone = await detail();
+  const layers = await hiddenLayers(view);
+  check('sharp map: when the network goes, the bundled demo area takes over', back && !gone.mayFetch && gone.inUse && layers.length > 1 && layers.every((l) => l.show), JSON.stringify({ gone, layers }));
+  hosts.add(DETAIL_HOST);
+  await view.evaluate(() => window.dispatchEvent(new Event('online')));
+  await view.waitForFunction(() => window.__sky.detailState().mayFetch, null, { timeout: 30_000 });
+  check('sharp map: and when it is back, so is the sharp map', (await loaded()) && (await hiddenLayers(view)).every((l) => !l.show));
+}
+
+async function play() {
+  await page.goto(app.pageUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+  if (!(await waitForHook(page, failures))) throw new Error('window.__sky was not published (the app did not start)');
+  await withTimeout(page.evaluate(() => window.__sky.ready), 60_000, 'window.__sky.ready');
+  await settle();
+  await page.getByRole('dialog', { name: 'First steps' }).waitFor();
+  await shot('01-first-run');
+  await tapButton('Next');
+  await tapButton('Next');
+  await tapButton('Got it');
+  check('the first-run help goes away', (await page.getByRole('dialog', { name: 'First steps' }).count()) === 0);
+  await shot('00-opening-globe');
+
+  for (const [name, part] of Object.entries(PARTS)) {
+    if (only ? !only.includes(name) : name === 'editing' && options.short) continue;
+    const begun = Date.now();
+    await part();
+    console.log(`     part "${name}" took ${((Date.now() - begun) / 1000).toFixed(0)} s`);
+  }
+}
+
+/** In playing order. The middle one is one long game; the others set themselves up. */
+const PARTS = {
+  editing: async () => {
+    await editing();
+    await unitEditor();
+  },
+  game: async () => {
+    await planning();
+    await inspectors();
+    await backButton();
+    await running();
+    await report();
+    await effects();
+  },
+  numbers,
+  fan,
+  rewind: rewinding,
+  fast: fastForward,
+  sharp: async () => {
+    await sharpMap(false);
+    if (options['sharp-map'] || options.online) await sharpMap(true);
+  },
+};
+const only = options.only?.split(',');
+if (only?.some((name) => !(name in PARTS))) {
+  console.error(`gameplay: --only takes ${Object.keys(PARTS).join(', ')}`);
+  process.exit(2);
+}
+
+rmSync(out, { recursive: true, force: true });
+mkdirSync(out, { recursive: true });
+const started = Date.now();
+try {
+  await play();
+} catch (error) {
+  problems.push(error.message);
+  await page.screenshot({ path: path.join(out, 'failure.png') }).catch(() => undefined);
+} finally {
+  await app.close();
+}
+if (options.online) {
+  // As in the sharp part: the service may drop a request now and then, and that is not the game's fault.
+  const asked = app.hostCounts.get(DETAIL_HOST) ?? 0;
+  const lost = failures.filter((f) => f.includes(DETAIL_HOST));
+  failures.splice(0, failures.length, ...failures.filter((f) => !f.includes(DETAIL_HOST)));
+  if (lost.length) console.log(`     the picture service did not answer properly ${lost.length} times: ${lost[0].slice(0, 200)}`);
+  check('the picture service answered', asked > 100 && lost.length <= asked * 0.05, `${asked} requests`);
+}
+if (!options.offline) problems.push(...app.requestFailures());
+const all = [...problems, ...(options.offline ? failures.filter((f) => !f.includes('amazonaws')) : failures)];
+console.log(`\n${checks} checks, ${((Date.now() - started) / 1000).toFixed(0)} s, screenshots in ${path.relative(process.cwd(), out) || out}`);
+if (all.length) {
+  console.error(`FAILED (${all.length}):`);
+  for (const problem of all) console.error(`  - ${problem}`);
+  process.exit(1);
+}
+console.log('OK');

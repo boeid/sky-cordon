@@ -1,0 +1,273 @@
+{
+  "id": "hobart",
+  "name": "Hobart and the Derwent Estuary, Tasmania",
+  "bbox": [
+    147.085,
+    -43.0688,
+    147.6562,
+    -42.7148
+  ],
+  "center": [
+    147.3706,
+    -42.8918
+  ],
+  "imagery": {
+    "urlTemplate": "theaters/hobart/img/{z}/{x}/{y}.jpg",
+    "tileSize": 512,
+    "minZoom": 7,
+    "maxZoom": 13,
+    "projection": "webmercator",
+    "pixelsAtMaxZoom": [
+      6655,
+      5630
+    ],
+    "groundResolutionM": 7.0,
+    "format": "jpg",
+    "jpegQuality": 88,
+    "tileCount": 204,
+    "bytes": 12023352,
+    "mosaicPixelsAtMaxZoom": [
+      6656,
+      5632
+    ],
+    "tileRanges": {
+      "7": {
+        "x": [
+          116,
+          116
+        ],
+        "y": [
+          80,
+          80
+        ]
+      },
+      "8": {
+        "x": [
+          232,
+          232
+        ],
+        "y": [
+          161,
+          161
+        ]
+      },
+      "9": {
+        "x": [
+          465,
+          465
+        ],
+        "y": [
+          323,
+          323
+        ]
+      },
+      "10": {
+        "x": [
+          930,
+          931
+        ],
+        "y": [
+          646,
+          647
+        ]
+      },
+      "11": {
+        "x": [
+          1860,
+          1863
+        ],
+        "y": [
+          1293,
+          1295
+        ]
+      },
+      "12": {
+        "x": [
+          3721,
+          3727
+        ],
+        "y": [
+          2586,
+          2591
+        ]
+      },
+      "13": {
+        "x": [
+          7443,
+          7455
+        ],
+        "y": [
+          5173,
+          5183
+        ]
+      }
+    },
+    "noDataShareInBbox": 0.0,
+    "source": "ESA WorldCover 10 m 2021 v200 Sentinel-2 RGBNIR annual median composite",
+    "processing": "True colour from surface reflectance (bands B04/B03/B02) with a highlight-compressing tone curve. Deep open water is smoothed towards the locally measured deep-sea colour; sea that the source does not cover (outside its coastal buffer) is filled with that colour."
+  },
+  "terrain": {
+    "urlTemplate": "theaters/hobart/dem/{z}/{x}/{y}.png",
+    "encoding": "terrarium",
+    "tileSize": 256,
+    "minZoom": 6,
+    "maxZoom": 12,
+    "tileCount": 62,
+    "bytes": 2670824,
+    "tileRanges": {
+      "6": {
+        "x": [
+          58,
+          58
+        ],
+        "y": [
+          40,
+          40
+        ]
+      },
+      "7": {
+        "x": [
+          116,
+          116
+        ],
+        "y": [
+          80,
+          80
+        ]
+      },
+      "8": {
+        "x": [
+          232,
+          232
+        ],
+        "y": [
+          161,
+          161
+        ]
+      },
+      "9": {
+        "x": [
+          465,
+          465
+        ],
+        "y": [
+          323,
+          323
+        ]
+      },
+      "10": {
+        "x": [
+          930,
+          931
+        ],
+        "y": [
+          646,
+          647
+        ]
+      },
+      "11": {
+        "x": [
+          1860,
+          1863
+        ],
+        "y": [
+          1293,
+          1295
+        ]
+      },
+      "12": {
+        "x": [
+          3721,
+          3727
+        ],
+        "y": [
+          2586,
+          2591
+        ]
+      }
+    },
+    "heightRangeM": [
+      -31.0,
+      1265.0
+    ],
+    "source": "Mapzen / Tilezen terrain tiles (AWS Open Data), original PNG files; isolated garbage pixels replaced by the median of their neighbours in the tiles listed under repairedSpikes (those tiles are re-encoded, all other tiles are byte-identical copies)",
+    "repairedSpikes": {
+      "7": {
+        "pixels": 1,
+        "tiles": [
+          "7/116/80"
+        ]
+      },
+      "8": {
+        "pixels": 6,
+        "tiles": [
+          "8/232/161"
+        ]
+      },
+      "9": {
+        "pixels": 15,
+        "tiles": [
+          "9/465/323"
+        ]
+      },
+      "10": {
+        "pixels": 40,
+        "tiles": [
+          "10/930/646",
+          "10/931/646",
+          "10/931/647"
+        ]
+      },
+      "11": {
+        "pixels": 144,
+        "tiles": [
+          "11/1860/1295",
+          "11/1861/1293",
+          "11/1862/1294",
+          "11/1862/1295",
+          "11/1863/1293"
+        ]
+      },
+      "12": {
+        "pixels": 214,
+        "tiles": [
+          "12/3721/2591",
+          "12/3722/2586",
+          "12/3722/2587",
+          "12/3723/2586",
+          "12/3723/2587",
+          "12/3723/2588",
+          "12/3724/2587",
+          "12/3724/2588",
+          "12/3724/2589",
+          "12/3725/2588",
+          "12/3725/2589",
+          "12/3725/2590",
+          "12/3726/2587",
+          "12/3726/2588",
+          "12/3726/2590",
+          "12/3726/2591",
+          "12/3727/2588"
+        ]
+      }
+    }
+  },
+  "attribution": "(c) ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0)",
+  "terrainAttribution": "Terrain: Mapzen / Tilezen terrain tiles (AWS Open Data). ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736; Australia terrain data \u00a9 Commonwealth of Australia (Geoscience Australia) 2017; Austria terrain data \u00a9 offene Daten \u00d6sterreichs \u2013 Digitales Gel\u00e4ndemodell (DGM) \u00d6sterreich; Canada terrain data contains information licensed under the Open Government Licence \u2013 Canada; Europe terrain data produced using Copernicus data and information funded by the European Union - EU-DEM layers; Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration; Mexico terrain data source: INEGI, Continental relief, 2016; New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New Zealand and the New Zealand Government (All rights reserved); Norway terrain data \u00a9 Kartverket; United Kingdom terrain data \u00a9 Environment Agency copyright and/or database right 2015. All rights reserved; United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.",
+  "suggestedCamera": {
+    "lon": 147.5,
+    "lat": -43.18,
+    "height": 9000,
+    "heading": 335,
+    "pitch": -18
+  },
+  "preview": "theaters/hobart/preview_4k.jpg",
+  "thumb": "theaters/hobart/thumb.jpg",
+  "previewBbox": [
+    147.23516,
+    -42.96785,
+    147.56475,
+    -42.83204
+  ],
+  "generated": "2026-12-22"
+}

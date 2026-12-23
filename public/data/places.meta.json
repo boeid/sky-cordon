@@ -1,0 +1,148 @@
+{
+  "file": "places.json",
+  "format": "UTF-8 JSON, minified. One array of rows; each row is an array whose items are in the order given by 'fields'.",
+  "fields": [
+    "name",
+    "asciiName",
+    "regionName",
+    "lat",
+    "lon",
+    "population",
+    "rank"
+  ],
+  "fieldInfo": {
+    "name": "Display name with diacritics: Natural Earth 'name', whitespace collapsed, invisible format characters removed.",
+    "asciiName": "ASCII search key: 'name' with diacritics folded to plain ASCII, letter case kept (lower-case it for matching). Derived from 'name', not copied from Natural Earth 'nameascii'.",
+    "regionName": "Natural Earth 'adm0name' as given: the country or territory name Natural Earth assigns the place to. Only for telling same-named places apart in search results; not a statement about sovereignty.",
+    "lat": "Latitude in decimal degrees, north positive, WGS84, 4 decimals.",
+    "lon": "Longitude in decimal degrees, east positive, WGS84, 4 decimals.",
+    "population": "Natural Earth 'pop_max' (integer). 0 = unknown or uninhabited.",
+    "rank": "Natural Earth 'scalerank': 0 = most prominent ... 10 = least prominent."
+  },
+  "count": 7342,
+  "sort": "population descending; ties by rank ascending, then asciiName (case-insensitive), regionName, lat, lon",
+  "asciiFold": {
+    "rule": "For each character of the name: if it is a key of 'map', use the mapped text; otherwise apply Unicode NFKD, drop the combining marks, and pass what is left through 'map'. Fold a search query the same way, then compare it with asciiName ignoring letter case.",
+    "map": {
+      "ß": "ss",
+      "ẞ": "SS",
+      "æ": "ae",
+      "Æ": "AE",
+      "œ": "oe",
+      "Œ": "OE",
+      "ø": "o",
+      "Ø": "O",
+      "đ": "d",
+      "Đ": "D",
+      "ð": "d",
+      "Ð": "D",
+      "þ": "th",
+      "Þ": "Th",
+      "ł": "l",
+      "Ł": "L",
+      "ı": "i",
+      "ħ": "h",
+      "Ħ": "H",
+      "ŧ": "t",
+      "Ŧ": "T",
+      "‐": "-",
+      "‑": "-",
+      "‒": "-",
+      "–": "-",
+      "—": "-",
+      "−": "-",
+      "‘": "'",
+      "’": "'",
+      "ʻ": "'",
+      "ʼ": "'",
+      "ʹ": "'",
+      "′": "'",
+      "“": "\"",
+      "”": "\""
+    }
+  },
+  "bytes": 440019,
+  "sha256": "dd6ac82ebd5541adbeebd4e1bf6e859569fdffacf073dad1748b89504bf16e30",
+  "credit": "Made with Natural Earth",
+  "license": "Public domain (Natural Earth: no permission needed, credit optional)",
+  "licenseUrl": "https://github.com/nvkelso/natural-earth-vector/blob/ca96624a56bd078437bca8184e78163e5039ad19/LICENSE.md",
+  "termsOfUseUrl": "https://www.naturalearthdata.com/about/terms-of-use/",
+  "sourceName": "Natural Earth 1:10m Populated Places (simple)",
+  "sourceUrl": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_populated_places_simple.geojson",
+  "sourcePinnedUrl": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/ca96624a56bd078437bca8184e78163e5039ad19/geojson/ne_10m_populated_places_simple.geojson",
+  "sourceRepository": "https://github.com/nvkelso/natural-earth-vector",
+  "naturalEarthVersion": "5.2.0-pre",
+  "naturalEarthCommit": "ca96624a56bd078437bca8184e78163e5039ad19",
+  "naturalEarthCommitDate": "2022-06-02",
+  "sourceSha256": "fd3fa867a320cbd5c5b6bb5bc550afeec2939fb2cef688e508007282a55ac42f",
+  "sourceGitBlob": "4da9c6b27b5cd41d7c930ea9cd0c1f84548b65fb",
+  "sourceBytes": 4932147,
+  "sourceFeatureCount": 7342,
+  "retrieved": "2026-12-22",
+  "generator": "tools/gazetteer/build_places.py",
+  "corrections": [
+    {
+      "field": "regionName",
+      "from": "Necw Zealand",
+      "to": "New Zealand",
+      "reason": "Upstream spelling typo in adm0name (one record: Wanaka).",
+      "rows": 1
+    },
+    {
+      "neId": 1159138371,
+      "field": "name",
+      "from": "Mazatlán",
+      "to": "Mazatán",
+      "reason": "Upstream error: this record is the small town of Mazatán in Sonora (29.02N 110.13W; its ls_name is 'Mazatan'). The real Mazatlán, Sinaloa is a separate record (ne_id 1159150755)."
+    },
+    {
+      "neId": 1159138371,
+      "field": "population",
+      "from": 500000,
+      "to": 0,
+      "reason": "Upstream error on the misnamed Mazatán, Sonora record: 500,000 is not the population of a town of roughly a thousand people. Set to 0 (unknown) rather than replaced with a figure from another source."
+    },
+    {
+      "neId": 1159146993,
+      "field": "name",
+      "from": "Jianmen",
+      "to": "Tianmen",
+      "reason": "Upstream misspelling of Tianmen, Hubei (30.65N 113.16E); the record's own namealt, meganame and ls_name say 'Tianmen'."
+    },
+    {
+      "neId": 1159147029,
+      "field": "name",
+      "from": "Zhaotang",
+      "to": "Zhaotong",
+      "reason": "Upstream misspelling of Zhaotong, Yunnan (27.32N 103.72E); the record's own namealt and meganame say 'Zhaotong'."
+    },
+    {
+      "neId": 1159147155,
+      "field": "name",
+      "from": "Mudangiang",
+      "to": "Mudanjiang",
+      "reason": "Upstream misspelling of Mudanjiang, Heilongjiang (44.58N 129.59E); the record's own namealt and meganame say 'Mudanjiang'."
+    },
+    {
+      "neId": 1159149391,
+      "field": "name",
+      "from": "Niamey",
+      "to": "Maradi",
+      "reason": "Upstream error: this record is the city of Maradi (13.49N 7.10E); its own nameascii, namealt, ls_name and adm1name all say 'Maradi'. The real Niamey is a separate record (ne_id 1159150605)."
+    },
+    {
+      "neId": 1159150965,
+      "field": "name",
+      "from": "Nur-Sultan",
+      "to": "Astana",
+      "reason": "Stale upstream name: the city has been called Astana again since September 2022, after this Natural Earth commit (June 2022). The record's own nameascii, namepar and ls_name already say 'Astana'."
+    },
+    {
+      "neId": 1159151377,
+      "field": "name",
+      "from": "Shenyeng",
+      "to": "Shenyang",
+      "reason": "Upstream misspelling of Shenyang, Liaoning (41.81N 123.45E); the record's own namealt and meganame say 'Shenyang'."
+    }
+  ]
+}

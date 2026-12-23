@@ -1,0 +1,344 @@
+export type SiteKind = 'city' | 'airfield' | 'power' | 'harbour';
+export type DefenceKind = 'radar' | 'longRange' | 'highAltitude' | 'mediumRange' | 'shortRange' | 'gun';
+export type ThreatKind = 'ballistic' | 'cruise' | 'drone' | 'rocket';
+export type DefenceMode = 'auto' | 'hold';
+export type Difficulty = 'easy' | 'medium' | 'hard';
+
+export interface LonLat {
+  lon: number;
+  lat: number;
+}
+
+/** Position with height in metres above sea level. */
+export interface GeoPos extends LonLat {
+  h: number;
+}
+
+/** Earth-centred cartesian vector in metres. */
+export type Vec3 = [number, number, number];
+
+export interface StrikeOrder {
+  id: string;
+  /** A site id or a defence id. */
+  targetId: string;
+  count: number;
+  /** Seconds after Run starts. */
+  startTime: number;
+  /** Seconds between launches. */
+  interval: number;
+  /** Cruise and drone only. */
+  waypoints?: LonLat[];
+}
+
+export interface ScenarioSite {
+  id: string;
+  kind: SiteKind;
+  pos: LonLat;
+  name?: string;
+}
+
+export interface ScenarioDefence {
+  id: string;
+  kind: DefenceKind;
+  pos: LonLat;
+  mode: DefenceMode;
+  /**
+   * Compass bearing of the middle of the sensor's fan, degrees (0 north, 90 east).
+   * Missing means 0. It matters only when the kind's `sectorDeg` is under 360.
+   */
+  facingDeg?: number;
+}
+
+export interface ScenarioLauncher {
+  id: string;
+  kind: ThreatKind;
+  pos: LonLat;
+  orders: StrikeOrder[];
+}
+
+export interface Scenario {
+  version: 1;
+  name: string;
+  seed: number;
+  sites: ScenarioSite[];
+  defences: ScenarioDefence[];
+  launchers: ScenarioLauncher[];
+  /** The numbers this scenario was made with. Pass it through `sanitizeCatalog` when loading untrusted data. */
+  catalog?: Catalog;
+}
+
+// ---------------------------------------------------------------- catalogue
+
+export interface SiteSpec {
+  readonly name: string;
+  readonly hp: number;
+}
+
+export type HitChances = Readonly<Record<ThreatKind, number>>;
+
+export interface WeaponBase {
+  readonly rangeKm: number;
+  readonly minTargetKm: number;
+  readonly maxTargetKm: number;
+  readonly reloadS: number;
+  /** Interceptors, or bursts for a gun. */
+  readonly ammo: number;
+  readonly channels: number;
+  /** Per interceptor, or per burst for a gun. 0 means never engaged. */
+  readonly hitChance: HitChances;
+}
+
+export interface MissileSpec extends WeaponBase {
+  readonly type: 'missile';
+  readonly speed: number;
+  readonly turnDegS: number;
+}
+
+export interface GunSpec extends WeaponBase {
+  readonly type: 'gun';
+}
+
+export interface DefenceSpec {
+  readonly name: string;
+  readonly hp: number;
+  readonly mastM: number;
+  readonly sensorKm: number;
+  /** Width of the sensor's fan in degrees, 10 to 360; 360 sees all round. */
+  readonly sectorDeg: number;
+  readonly cost: number;
+  readonly weapon: MissileSpec | GunSpec | null;
+}
+
+export interface ArcProfile {
+  readonly type: 'arc';
+  /** Apex height as a fraction of the ground distance. */
+  readonly apexRatio: number;
+  readonly maxApexKm: number;
+  /** Radius of the random aim offset. */
+  readonly scatterM: number;
+}
+
+export interface LowProfile {
+  readonly type: 'low';
+  readonly clearanceM: number;
+  /** Largest height change in metres per second. */
+  readonly climbRate: number;
+}
+
+export interface LauncherSpec {
+  readonly name: string;
+  readonly minReachKm: number;
+  readonly maxReachKm: number;
+  readonly flight: ArcProfile | LowProfile;
+  readonly speed: number;
+  readonly damage: number;
+  readonly blastM: number;
+  readonly maxPerOrder: number;
+}
+
+export interface Catalog {
+  readonly sites: Readonly<Record<SiteKind, SiteSpec>>;
+  readonly defences: Readonly<Record<DefenceKind, DefenceSpec>>;
+  readonly launchers: Readonly<Record<ThreatKind, LauncherSpec>>;
+}
+
+export type CatalogGroup = 'site' | 'defence' | 'launcher';
+
+/** Describes one editable number of the catalogue, for building a settings form. */
+export interface CatalogField {
+  readonly group: CatalogGroup;
+  readonly kind: SiteKind | DefenceKind | ThreatKind;
+  /** Path inside the kind's entry, such as `hp` or `weapon.hitChance.drone`. */
+  readonly key: string;
+  readonly label: string;
+  /** The unit of the stored number; `min`, `max` and `step` are in it too. */
+  readonly unit: string;
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+  /** The unit the player reads and types, where it is not `unit`: speeds are shown in km/h. */
+  readonly displayUnit?: string;
+  /** Stored value times this is the value in `displayUnit`. */
+  readonly factor?: number;
+}
+
+// ---------------------------------------------------------------- run state
+
+export interface FlyingState {
+  readonly id: number;
+  /** A new object every time it changes, so it is safe to keep for trails. */
+  readonly pos: Readonly<GeoPos>;
+  readonly headingDeg: number;
+  readonly pitchDeg: number;
+  readonly speed: number;
+}
+
+export interface ThreatState extends FlyingState {
+  readonly kind: ThreatKind;
+  readonly launcherId: string;
+  readonly orderId: string;
+  readonly targetId: string;
+  readonly seen: boolean;
+  readonly priority: boolean;
+  /** Interceptors in flight towards it. */
+  readonly assigned: number;
+  readonly timeToImpact: number;
+}
+
+export interface InterceptorState extends FlyingState {
+  /** The kind of battery that fired it. */
+  readonly kind: DefenceKind;
+  readonly defenceId: string;
+  readonly threatId: number;
+}
+
+export interface DebrisState extends FlyingState {
+  /** The kind of threat it came from. */
+  readonly kind: ThreatKind;
+}
+
+export interface SiteState {
+  readonly id: string;
+  readonly kind: SiteKind;
+  readonly name?: string;
+  readonly pos: Readonly<GeoPos>;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly alive: boolean;
+}
+
+export interface DefenceState {
+  readonly id: string;
+  readonly kind: DefenceKind;
+  readonly pos: Readonly<GeoPos>;
+  readonly hp: number;
+  readonly alive: boolean;
+  readonly mode: DefenceMode;
+  readonly ammo: number;
+  /** Seconds until it can fire again. */
+  readonly reload: number;
+  readonly busyChannels: number;
+}
+
+export interface LauncherState {
+  readonly id: string;
+  readonly kind: ThreatKind;
+  readonly pos: Readonly<GeoPos>;
+  readonly launched: number;
+  readonly remaining: number;
+}
+
+// ---------------------------------------------------------------- events
+
+export type SkipReason = 'missingTarget' | 'outOfReach';
+export type SelfDestructReason = 'threatGone' | 'outOfRange' | 'ground';
+
+export interface DamageEntry {
+  id: string;
+  type: 'site' | 'defence';
+  amount: number;
+  /** Hit points left afterwards. */
+  hp: number;
+}
+
+interface At {
+  time: number;
+  pos: GeoPos;
+}
+
+interface ThreatRef extends At {
+  threatId: number;
+  kind: ThreatKind;
+}
+
+export type SimEvent =
+  | (ThreatRef & { type: 'launch'; launcherId: string; orderId: string; targetId: string })
+  | (At & { type: 'orderSkipped'; launcherId: string; orderId: string; targetId: string; kind: ThreatKind; reason: SkipReason })
+  | (ThreatRef & { type: 'detected'; defenceId: string })
+  | (ThreatRef & { type: 'trackLost' })
+  | (ThreatRef & { type: 'interceptorLaunched'; interceptorId: number; defenceId: string; defenceKind: DefenceKind })
+  | (ThreatRef & { type: 'intercept'; by: 'interceptor' | 'gun'; defenceId: string; interceptorId: number | null })
+  | (ThreatRef & { type: 'miss'; defenceId: string; interceptorId: number })
+  /** `pos` is the threat aimed at, `from` is the gun (for tracers). */
+  | (ThreatRef & { type: 'gunBurst'; defenceId: string; from: GeoPos })
+  | (At & { type: 'selfDestruct'; interceptorId: number; defenceId: string; threatId: number; reason: SelfDestructReason })
+  | (ThreatRef & { type: 'crashed'; targetId: string })
+  | (ThreatRef & { type: 'impact'; launcherId: string; targetId: string; damage: DamageEntry[] })
+  | (At & { type: 'siteDestroyed'; siteId: string; kind: SiteKind })
+  | (At & { type: 'defenceDestroyed'; defenceId: string; kind: DefenceKind })
+  | (At & { type: 'debrisLanded'; debrisId: number; kind: ThreatKind })
+  | { type: 'finished'; time: number };
+
+export type SimEventType = SimEvent['type'];
+
+// ---------------------------------------------------------------- report
+
+export interface ThreatTally {
+  launched: number;
+  destroyed: number;
+  impacted: number;
+  crashed: number;
+}
+
+export interface SiteReport {
+  id: string;
+  kind: SiteKind;
+  hp: number;
+  maxHp: number;
+}
+
+export interface Report {
+  threats: Record<ThreatKind, ThreatTally>;
+  interceptors: { fired: number; hits: number; misses: number };
+  gun: { bursts: number; hits: number };
+  sites: SiteReport[];
+  score: number;
+  stars: 0 | 1 | 2 | 3;
+}
+
+declare const SIM_SNAPSHOT: unique symbol;
+
+/**
+ * A saved moment of a run, from `Simulation.snapshot`. Opaque: all a host can do
+ * with it is give it back to `restore` of the simulation that made it.
+ */
+export interface SimSnapshot {
+  readonly [SIM_SNAPSHOT]: true;
+}
+
+export interface Simulation {
+  readonly time: number;
+  readonly finished: boolean;
+  /** Flying only. */
+  readonly threats: readonly ThreatState[];
+  readonly interceptors: readonly InterceptorState[];
+  readonly debris: readonly DebrisState[];
+  readonly sites: readonly SiteState[];
+  readonly defences: readonly DefenceState[];
+  readonly launchers: readonly LauncherState[];
+  advance(seconds: number): SimEvent[];
+  nextScheduledLaunch(): number | null;
+  setDefenceMode(id: string, mode: DefenceMode): void;
+  setPriority(threatId: number, on: boolean): void;
+  report(): Report;
+  /** Everything about the run that can change, as it is now. Later steps do not change it. */
+  snapshot(): SimSnapshot;
+  /**
+   * Puts the run back as it was at `snapshot()`, as often as wanted. The arrays
+   * above stay the same arrays, and `sites`, `defences` and `launchers` keep their
+   * objects; the flying objects are new ones with the same ids.
+   */
+  restore(snapshot: SimSnapshot): void;
+}
+
+// ---------------------------------------------------------------- planning
+
+export type ProblemCode = 'missingTarget' | 'outOfReach' | 'overMaximum' | 'duplicateId' | 'badValue';
+
+export interface Problem {
+  code: ProblemCode;
+  message: string;
+  /** The id the problem is about: an order id, or the duplicated id. */
+  id: string;
+  launcherId?: string;
+}

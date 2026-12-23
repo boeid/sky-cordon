@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Window background: what is visible before the page has painted. -->
+    <color name="window_background">#FF000000</color>
+
+    <!-- Launcher icon palette. -->
+    <color name="icon_background">#FF0A1A2B</color>
+    <color name="icon_shield_fill">#FF10324D</color>
+    <color name="icon_shield_edge">#FF8FDCFF</color>
+    <color name="icon_radar">#FF3BE38B</color>
+    <color name="icon_radar_bright">#FFB6FFD9</color>
+    <color name="icon_contact">#FFFF5A4F</color>
+</resources>

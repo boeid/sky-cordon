@@ -1,0 +1,37 @@
+# Gradle
+.gradle/
+build/
+**/build/
+
+# Kotlin compiler session files
+.kotlin/
+
+# Machine-specific SDK location (written by setup-sdk.sh)
+local.properties
+
+# The web build is copied here by the syncWebDist task; the source of truth is ../dist
+app/src/main/assets/www/
+
+# Signing material: never commit keys or passwords
+*.jks
+*.keystore
+# ... except the throwaway debug key, whose password is public anyway
+!keys/debug.keystore
+keystore.properties
+
+# Build outputs copied out by hand
+*.apk
+*.aab
+*.ap_
+
+# Native build caches (unused today, harmless)
+.cxx/
+.externalNativeBuild/
+
+# IDE
+.idea/
+*.iml
+captures/
+
+# OS
+.DS_Store

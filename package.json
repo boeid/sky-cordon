@@ -1,0 +1,33 @@
+{
+  "name": "sky-cordon",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Sky Cordon - a real-Earth 3D air-defence sandbox simulator (web app, packaged for Android as a WebView shell)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "copy-cesium": "node scripts/copy-cesium.mjs",
+    "predev": "node scripts/copy-cesium.mjs",
+    "dev": "vite",
+    "prebuild": "node scripts/copy-cesium.mjs",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.core.json && tsc --noEmit -p tsconfig.node.json",
+    "test": "vitest run",
+    "capture": "node e2e/capture.mjs",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "dependencies": {
+    "@preact/signals": "2.12.0",
+    "cesium": "1.148.1",
+    "preact": "11.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2",
+    "vite": "8.4.5",
+    "vitest": "5.1.2"
+  }
+}

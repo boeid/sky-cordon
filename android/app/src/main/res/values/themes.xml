@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        Platform theme (no AppCompat or Material library needed): no action bar,
+        black window so nothing flashes white before the WebView has painted.
+        System bars are hidden at run time by MainActivity.
+    -->
+    <style name="Base.Theme.SkyCordon" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+        <item name="android:colorBackground">@color/window_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <!-- Re-declared in values-v28 and values-v31 to add attributes those versions introduced. -->
+    <style name="Theme.SkyCordon" parent="Base.Theme.SkyCordon" />
+</resources>

@@ -1,0 +1,184 @@
+/** The whole overlay: which panels are up, and the sound that goes with them. */
+import { useEffect, useRef, useState } from 'preact/hooks';
+
+import { connectSound } from '../audio';
+import type { Store } from '../state/types';
+import { backHandler, closeTopLayer } from './backButton';
+import type { BackWindow } from './backButton';
+import { Coach, coachSeen } from './Coach';
+import { Icon } from './icons';
+import { Inspector } from './Inspector';
+import { unitLabel, THREAT_NAMES } from './labels';
+import { Menu } from './Menu';
+import { Palette } from './Palette';
+import type { PaletteTab } from './Palette';
+import { ReportDialog } from './ReportDialog';
+import { RunStatus, SkipStatus, ThreatStrip } from './RunHud';
+import { Timeline } from './Timeline';
+import { ToolBanner } from './ToolBanner';
+import { TopBar } from './TopBar';
+import type { UiExtras } from './types';
+import { UnitEditor } from './UnitEditor';
+import type { EditorTarget } from './UnitEditor';
+
+const NOTICE_MS = 3500;
+
+function Toast({ store }: { store: Store }) {
+  const notice = store.notice.value;
+  const [gone, setGone] = useState(0);
+  // Do not replay a notice that was already there when the UI came up.
+  const first = useRef(store.notice.peek()?.seq ?? 0);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setGone(notice.seq), NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [notice?.seq]);
+  const shown = notice && notice.seq !== gone && notice.seq !== first.current;
+  return (
+    <div class="sc-toast-area" role="status" aria-live="polite">
+      {shown && <div class="sc-toast sc-panel">{notice.text}</div>}
+    </div>
+  );
+}
+
+function Busy({ store }: { store: Store }) {
+  const busy = store.busy.value;
+  if (!busy) return null;
+  return (
+    <div class="sc-busy" role="progressbar" aria-label={busy}>
+      <i />
+      <span>{busy}</span>
+    </div>
+  );
+}
+
+/** What the collapsed inspector is about. */
+function selectionName(store: Store): string | null {
+  const selection = store.selection.value;
+  if (!selection) return null;
+  if (selection.type === 'threat') {
+    const threat = store.sim.peek()?.threats.find((t) => t.id === selection.id);
+    return threat ? THREAT_NAMES[threat.kind] : 'Threat';
+  }
+  return unitLabel(store.scenario.value, store.catalog.value, String(selection.id));
+}
+
+export function App({ store, extras }: { store: Store; extras: UiExtras }) {
+  const phase = store.phase.value;
+  const tool = store.tool.value;
+  const selection = store.selection.value;
+
+  const [menu, setMenu] = useState(false);
+  // Null while closed; a null target opens it on its first page.
+  const [editor, setEditor] = useState<{ target: EditorTarget | null } | null>(null);
+  const [timeline, setTimeline] = useState(false);
+  const [coach, setCoach] = useState(() => !coachSeen());
+  const [tab, setTab] = useState<PaletteTab>('site');
+  const [paletteOpen, setPaletteOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const root = useRef<HTMLDivElement>(null);
+
+  useEffect(() => (root.current ? connectSound(store, root.current) : undefined), [store]);
+
+  // Android back: the editor, the menu, an active tool, the timeline, then the selection.
+  const closeTop = useRef<() => boolean>(() => false);
+  closeTop.current = () =>
+    closeTopLayer(store, {
+      editor: editor !== null,
+      menu,
+      timeline,
+      closeEditor: () => setEditor(null),
+      closeMenu: () => setMenu(false),
+      closeTimeline: () => setTimeline(false),
+    });
+  useEffect(() => {
+    const host = window as BackWindow;
+    host.__skyOnBack = backHandler({
+      closeTop: () => closeTop.current(),
+      warn: () => store.notify('Press back again to leave'),
+      now: () => Date.now(),
+    });
+    return () => {
+      delete host.__skyOnBack;
+    };
+  }, [store]);
+  // A new selection shows its panel, even if the last one was tucked away.
+  useEffect(() => {
+    if (selection) setInspectorOpen(true);
+  }, [selection?.type, selection?.id]);
+
+  // Each run starts with the timeline closed.
+  useEffect(() => {
+    if (phase !== 'run') setTimeline(false);
+  }, [phase]);
+
+  // The menu and the editor take the screen: nothing else is drawn around or behind them.
+  const modal = menu || editor !== null;
+  const timelineShown = timeline && !modal && phase === 'run';
+  // One side panel at a time, so the map keeps at least two thirds of the screen.
+  const inspector = !modal && selection !== null && tool.type === 'none' && phase !== 'report';
+  const inspectorShown = inspector && inspectorOpen;
+  const paletteAllowed = !modal && phase === 'plan' && (tool.type === 'none' || tool.type === 'place');
+  const paletteShown = paletteAllowed && paletteOpen && !inspectorShown;
+
+  return (
+    <div class={`sc-app sc-phase-${phase}${timelineShown ? ' sc-timeline-open' : ''}`} ref={root}>
+      <TopBar
+        store={store}
+        onMenu={() => setMenu(true)}
+        timelineOpen={timelineShown}
+        onTimeline={() => setTimeline((open) => !open)}
+      />
+      {timelineShown && <Timeline store={store} />}
+      <Busy store={store} />
+      {paletteShown && <Palette store={store} tab={tab} onTab={setTab} onClose={() => setPaletteOpen(false)} />}
+      {paletteAllowed && !paletteShown && (
+        <button
+          type="button"
+          class="sc-btn sc-panel sc-open-palette"
+          onClick={() => {
+            setPaletteOpen(true);
+            setInspectorOpen(false);
+          }}
+        >
+          <Icon name="units" />
+          Units
+        </button>
+      )}
+      {inspectorShown && (
+        <Inspector
+          store={store}
+          onCollapse={() => setInspectorOpen(false)}
+          onEditNumbers={(target) => setEditor({ target })}
+        />
+      )}
+      {inspector && !inspectorOpen && (
+        <button type="button" class="sc-btn sc-panel sc-open-inspector" onClick={() => setInspectorOpen(true)}>
+          <span class="sc-ellipsis">{selectionName(store)}</span>
+          <Icon name="back" />
+        </button>
+      )}
+      {!modal && phase === 'run' && <RunStatus store={store} />}
+      {!modal && phase === 'run' && <ThreatStrip store={store} />}
+      {!modal && phase === 'run' && <SkipStatus store={store} />}
+      {!modal && <ToolBanner store={store} />}
+      <Toast store={store} />
+      {phase === 'report' && <ReportDialog store={store} />}
+      {coach && phase === 'plan' && !modal && tool.type === 'none' && !selection && (
+        <Coach onDone={() => setCoach(false)} />
+      )}
+      {menu && (
+        <Menu
+          store={store}
+          extras={extras}
+          close={() => setMenu(false)}
+          onEditor={() => {
+            setMenu(false);
+            setEditor({ target: null });
+          }}
+        />
+      )}
+      {editor && <UnitEditor store={store} initial={editor.target} onClose={() => setEditor(null)} />}
+    </div>
+  );
+}

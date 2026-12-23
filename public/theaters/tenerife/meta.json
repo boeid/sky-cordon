@@ -1,0 +1,244 @@
+{
+  "id": "tenerife",
+  "name": "Western Tenerife, Canary Islands",
+  "bbox": [
+    -16.9325,
+    27.997,
+    -16.545,
+    28.4515
+  ],
+  "center": [
+    -16.73875,
+    28.22425
+  ],
+  "imagery": {
+    "urlTemplate": "theaters/tenerife/img/{z}/{x}/{y}.jpg",
+    "tileSize": 512,
+    "minZoom": 7,
+    "maxZoom": 13,
+    "projection": "webmercator",
+    "pixelsAtMaxZoom": [
+      4515,
+      6010
+    ],
+    "groundResolutionM": 8.419,
+    "format": "jpg",
+    "jpegQuality": 88,
+    "tileCount": 173,
+    "bytes": 6694850,
+    "mosaicPixelsAtMaxZoom": [
+      5120,
+      6144
+    ],
+    "tileRanges": {
+      "7": {
+        "x": [
+          57,
+          58
+        ],
+        "y": [
+          53,
+          53
+        ]
+      },
+      "8": {
+        "x": [
+          115,
+          116
+        ],
+        "y": [
+          106,
+          107
+        ]
+      },
+      "9": {
+        "x": [
+          231,
+          232
+        ],
+        "y": [
+          213,
+          214
+        ]
+      },
+      "10": {
+        "x": [
+          463,
+          464
+        ],
+        "y": [
+          427,
+          428
+        ]
+      },
+      "11": {
+        "x": [
+          927,
+          929
+        ],
+        "y": [
+          855,
+          857
+        ]
+      },
+      "12": {
+        "x": [
+          1855,
+          1859
+        ],
+        "y": [
+          1710,
+          1715
+        ]
+      },
+      "13": {
+        "x": [
+          3710,
+          3719
+        ],
+        "y": [
+          3420,
+          3431
+        ]
+      }
+    },
+    "noDataShareInBbox": 0.107053,
+    "source": "ESA WorldCover 10 m 2021 v200 Sentinel-2 RGBNIR annual median composite",
+    "processing": "True colour from surface reflectance (bands B04/B03/B02) with a highlight-compressing tone curve. Deep open water is smoothed towards the locally measured deep-sea colour; sea that the source does not cover (outside its coastal buffer) is filled with that colour."
+  },
+  "terrain": {
+    "urlTemplate": "theaters/tenerife/dem/{z}/{x}/{y}.png",
+    "encoding": "terrarium",
+    "tileSize": 256,
+    "minZoom": 6,
+    "maxZoom": 12,
+    "tileCount": 55,
+    "bytes": 4604224,
+    "tileRanges": {
+      "6": {
+        "x": [
+          28,
+          29
+        ],
+        "y": [
+          26,
+          26
+        ]
+      },
+      "7": {
+        "x": [
+          57,
+          58
+        ],
+        "y": [
+          53,
+          53
+        ]
+      },
+      "8": {
+        "x": [
+          115,
+          116
+        ],
+        "y": [
+          106,
+          107
+        ]
+      },
+      "9": {
+        "x": [
+          231,
+          232
+        ],
+        "y": [
+          213,
+          214
+        ]
+      },
+      "10": {
+        "x": [
+          463,
+          464
+        ],
+        "y": [
+          427,
+          428
+        ]
+      },
+      "11": {
+        "x": [
+          927,
+          929
+        ],
+        "y": [
+          855,
+          857
+        ]
+      },
+      "12": {
+        "x": [
+          1855,
+          1859
+        ],
+        "y": [
+          1710,
+          1715
+        ]
+      }
+    },
+    "heightRangeM": [
+      -25.6,
+      3679.8
+    ],
+    "source": "Mapzen / Tilezen terrain tiles (AWS Open Data), original PNG files; isolated garbage pixels replaced by the median of their neighbours in the tiles listed under repairedSpikes (those tiles are re-encoded, all other tiles are byte-identical copies)",
+    "repairedSpikes": {
+      "7": {
+        "pixels": 1,
+        "tiles": [
+          "7/58/53"
+        ]
+      },
+      "8": {
+        "pixels": 2,
+        "tiles": [
+          "8/115/107",
+          "8/116/107"
+        ]
+      },
+      "9": {
+        "pixels": 17,
+        "tiles": [
+          "9/231/213",
+          "9/231/214",
+          "9/232/213",
+          "9/232/214"
+        ]
+      },
+      "10": {
+        "pixels": 12,
+        "tiles": [
+          "10/463/428",
+          "10/464/428"
+        ]
+      }
+    }
+  },
+  "attribution": "(c) ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium (CC BY 4.0)",
+  "terrainAttribution": "Terrain: Mapzen / Tilezen terrain tiles (AWS Open Data). ArcticDEM terrain data DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736; Australia terrain data \u00a9 Commonwealth of Australia (Geoscience Australia) 2017; Austria terrain data \u00a9 offene Daten \u00d6sterreichs \u2013 Digitales Gel\u00e4ndemodell (DGM) \u00d6sterreich; Canada terrain data contains information licensed under the Open Government Licence \u2013 Canada; Europe terrain data produced using Copernicus data and information funded by the European Union - EU-DEM layers; Global ETOPO1 terrain data U.S. National Oceanic and Atmospheric Administration; Mexico terrain data source: INEGI, Continental relief, 2016; New Zealand terrain data Copyright 2011 Crown copyright (c) Land Information New Zealand and the New Zealand Government (All rights reserved); Norway terrain data \u00a9 Kartverket; United Kingdom terrain data \u00a9 Environment Agency copyright and/or database right 2015. All rights reserved; United States 3DEP (formerly NED) and global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.",
+  "suggestedCamera": {
+    "lon": -16.95,
+    "lat": 28.0,
+    "height": 9000,
+    "heading": 45,
+    "pitch": -15
+  },
+  "preview": "theaters/tenerife/preview_4k.jpg",
+  "thumb": "theaters/tenerife/thumb.jpg",
+  "previewBbox": [
+    -16.87466,
+    28.16835,
+    -16.54507,
+    28.33166
+  ],
+  "generated": "2026-12-22"
+}

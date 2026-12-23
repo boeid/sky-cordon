@@ -1,0 +1,10 @@
+{
+  "scheme": "xyz",
+  "projection": "webmercator",
+  "tileSize": 256,
+  "minZoom": 0,
+  "maxZoom": 6,
+  "urlTemplate": "basemap/{z}/{x}/{y}.jpg",
+  "attribution": "NASA Earth Observatory - Blue Marble: Next Generation",
+  "source": "https://s3.amazonaws.com/com.modestmaps.bluemarble/"
+}

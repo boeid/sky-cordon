@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- The only permission: terrain tiles and other online layers are fetched over https. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!--
+        androidx.core adds this app-private permission for
+        ContextCompat.registerReceiver(..., RECEIVER_NOT_EXPORTED) on Android 12
+        and older. Nothing here registers a receiver that way, so it is removed.
+        Code that starts to do so must delete these two elements, or the call
+        throws on those versions.
+    -->
+    <permission
+        android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+        tools:node="remove" />
+    <uses-permission
+        android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+        tools:node="remove" />
+
+    <!--
+        appCategory="game" also keeps the landscape lock on tablets and foldables:
+        games are exempt from the rule that ignores orientation restrictions on
+        large screens for apps targeting Android 16 and 17.
+        allowBackup is off because restoring WebView storage onto another device
+        or WebView version is unreliable; saved games live in WebView storage.
+    -->
+    <application
+        android:allowBackup="false"
+        android:appCategory="game"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:hardwareAccelerated="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.SkyCordon"
+        android:usesCleartextTraffic="false"
+        tools:targetApi="31">
+
+        <!--
+            configChanges: none of these may recreate the activity, because that
+            would reload the page and lose the running simulation. The WebView
+            resizes itself and the page sees an ordinary resize event.
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="mcc|mnc|locale|touchscreen|keyboard|keyboardHidden|navigation|orientation|screenLayout|uiMode|screenSize|smallestScreenSize|fontScale|layoutDirection|density|colorMode|grammaticalGender|fontWeightAdjustment|assetsPaths"
+            android:exported="true"
+            android:hardwareAccelerated="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>

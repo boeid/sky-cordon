@@ -1,0 +1,145 @@
+# Sky Cordon
+
+A tower-defence style sandbox on a real 3D globe, for Android phones held sideways. Place Blue
+defences and Red launchers anywhere on Earth, press RUN, watch the attack and the defence in 3D,
+rewind it, then read the report. The rules and numbers are game values, not exact real data, and the
+player can edit every number.
+
+Built with CesiumJS, TypeScript, Vite and Preact. The web app runs in any browser with WebGL 2;
+`android/` wraps the built app in a WebView.
+
+## Play in the browser
+
+You need Node.js 22.12 or newer.
+
+```
+npm ci
+npm run dev        # http://127.0.0.1:5173
+```
+
+or, for the version that ships: `npm run build`, then `npm run preview` (http://127.0.0.1:4173).
+
+- **Look around:** drag to turn the globe, pinch or scroll to zoom, drag with two fingers to tilt
+  (with a mouse: middle button, or Ctrl and drag).
+- **Shortest way into a game:** Menu, *Demo areas*, pick one; then Menu, *Quick start here*,
+  *Medium*; then RUN.
+- **By hand:** pick a unit on the left and tap the map (it stays armed until *Done*). Tap a unit to
+  see, move or delete it. A Red launcher needs at least one strike: *Add strike*, then tap a Blue
+  site or unit.
+- **Coverage:** select a Blue unit and choose a height to see where the terrain hides a target
+  flying that high.
+- **What a unit can do:** the palette and the unit's panel say it, from its current numbers. The
+  long-range and high-altitude batteries hit ballistic missiles only, and their own radar sees a fan:
+  *Face...* and a tap on the map, or the two turn buttons, point it (while planning).
+- **During the run:** pause, 1x to 240x, skip to the next launch, or skip to the action (the next
+  interceptor, gun burst or impact). Tap a threat, or its chip along the bottom, to follow it or give
+  it priority. The camera button goes round Free, Follow, Top down and Unit view.
+- **Going back:** the *10 s* button next to pause, or tap the clock for a timeline to drag. The run is
+  then paused; Play goes on at 1x. The report has *Rewind 30 s*. What you told batteries and threats
+  is done again as the time comes round; a new order there replaces what came after it.
+- **Speeds and other numbers:** the panel of a launcher or missile battery has its speed in km/h, for
+  every unit of that kind; *Edit numbers* opens the rest. The unit editor (also in the menu) has every
+  number and name of every kind, with copy and paste as text. A new run uses the new numbers.
+- **Sharp map when online** (Menu, *Settings*): on by default; streams 10 m satellite pictures of the
+  whole world. It needs internet and uses mobile data: roughly 5 MB for each new place, less when
+  you stay in one area. Without internet the map is sharp in the demo
+  areas only.
+- **Graphics quality** (Menu, *Settings*): the finer the map, the more the phone has to draw, load and
+  keep. If the game stutters or the phone gets hot, choose *Low*.
+
+  | Quality | Picture | Map | Cost |
+  |---|---|---|---|
+  | Low | 1 pixel per CSS pixel: soft lines and text on the globe | Softer | The lightest |
+  | Medium (default) | Up to 2 | About as fine as a phone screen shows from above, half as fine towards the horizon | Four times the pixels of Low, more map pictures |
+  | High | Up to 3, smoother edges | One step finer | Up to nine times the pixels of Low, the most map pictures, data and memory |
+
+Unit numbers, settings and saved scenarios are kept in the browser's localStorage, or in memory
+when that is not available. The scenario on screen is not saved unless you save it.
+
+## URL parameters
+
+`lat`, `lon`, `height`, `heading`, `pitch`, `roll` (degrees and metres), `quality=low|medium|high`
+and `detail=on|off` for the streamed sharp map (both override the player's setting at start),
+`terrain=off|bundled|aws|auto`, `time`, and `hud=on` for the developer read-out. They are described in `src/app/params.ts`.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run typecheck` | Type checks (three configurations) |
+| `npm test` | Unit tests (Vitest) |
+| `npm run build` | Builds `dist/`; copies the Cesium assets first |
+| `npm run check` | All three |
+| `node e2e/capture.mjs --out x.png --query "lat=46&lon=8&height=30000&pitch=-25"` | One screenshot of a view |
+| `node e2e/gameplay.mjs` | Scripted play-through with screenshots |
+
+Both `e2e` commands also need Playwright and its browser, which `npm ci` does not install: run
+`npm install --no-save playwright`, then `npx playwright install chromium`.
+
+### The gameplay script
+
+`node e2e/gameplay.mjs` (after `npm run build`) plays the built app at 915 x 412 by touch, in the
+first area of `public/theaters/index.json` (a hilly coast when there is none). It taps real buttons
+and the globe, checks the result of each step, and writes numbered screenshots to
+`e2e/out/gameplay/`. It fails on any failed check, page error, console error, failed request, or on a
+control that is too small, covered or off screen.
+
+Its parts are `editing`, `game` (one game from quick start to report), `numbers` (speeds, palette),
+`fan` (radar fans), `rewind`, `fast` (240x, skipping) and `sharp` (the streamed map). The sharp map is
+off or its host blocked, so the result does not depend on that service; `--sharp-map` also tries the
+real one, at the pixel density of a phone, and measures that the map is sharp. `--online` plays every
+part with the sharp map on, for pictures to judge the game by.
+
+Options: `--only fan,rewind` (just these parts), `--short` (leaves out `editing`), `--sharp-map`,
+`--online`, `--offline` (blocks the terrain service), `--seed`, `--dsf 2`, `--width`, `--height`, `--out`,
+`--dist`. A full run takes about 35 minutes in a container without a GPU, where the globe is drawn in
+software; its frame rate says nothing about phones.
+
+## Test hook
+
+The page publishes `window.__sky`:
+
+```js
+await __sky.ready;                       // imagery and terrain attached
+__sky.setCamera({ lon: 10, lat: 46.5, height: 30000, heading: 0, pitch: -25 });
+await __sky.whenTilesLoaded(60000);
+await __sky.game.quickStart(10, 46.5, 'medium', 1);   // lon, lat, difficulty, seed
+await __sky.game.start();
+__sky.game.advance(600);                 // simulated seconds, at once; returns the events
+__sky.game.report();                     // null until the run is over
+__sky.game.store                         // every signal and action, see src/state/types.ts
+```
+
+The same scenario, seed and numbers always play out the same way, unless the player steps in.
+
+## How it fits together
+
+| Folder | What is in it |
+|---|---|
+| `src/game` | The rules: a deterministic simulation. No DOM, no Cesium |
+| `src/state` | The store: signals the scene and the UI read, and the actions they call |
+| `src/scene` | The Cesium globe: imagery, terrain, relief shading |
+| `src/scene/game` | Units, threats, trails, effects, camera modes, taps on the map |
+| `src/ui`, `src/styles`, `src/audio` | The HTML overlay and the sounds |
+| `src/terrain` | Height tiles: decoding, layering, the height field the rules use |
+| `src/app` | Start-up: `src/main.ts` makes the store, `startApp` the globe, `startGame` joins them |
+| `e2e` | `harness.mjs` (server and browser), `capture.mjs`, `gameplay.mjs` |
+| `tools` | Scripts that made the map data in `public/` |
+
+- The app starts and plays with no network. Everything it needs is under relative URLs in `dist/`.
+  When it can be reached, `s3.amazonaws.com` adds finer terrain; without it, places outside the demo
+  areas have only coarse relief (about 20 km).
+- Online, `tiles.maps.eox.at` streams a sharp picture (about 10 m) over everything: it fades in from
+  2,500 km of camera height and is complete at 1,500 km (`src/scene/detailImagery.ts`). From then on the
+  demo areas and the relief shading under it are switched off, which saves memory; they come back when
+  the network goes. The service's own water has a dark collar round every coast, so
+  `src/terrain/imageryPixels.ts` evens the sea out to one colour. Without the service, the picture
+  outside the demo areas is NASA Blue Marble (zoom 6), and `src/scene/hillshade.ts` shades it from the
+  terrain, so that hills can be read where the picture itself is blurry.
+- How sharp the map is drawn is set in `src/app/quality.ts`: the presets, one level finer than Cesium
+  chooses by itself, and coarser towards the horizon.
+- A run can go back because the simulation is deterministic: `src/state/timeline.ts` keeps snapshots
+  and the player's orders, and plays forward again from the nearest one.
+- The rules use heights from `loadHeightField`, the globe draws its own mesh; the two can differ by
+  some metres. The scene therefore draws flying things no lower than just above the drawn ground.
+- Licences and credits: `docs/LICENSING.md`.

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#000000" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <title>Sky Cordon</title>
+    <!-- No favicon file: an empty data URL stops the browser from requesting /favicon.ico. -->
+    <link rel="icon" href="data:," />
+    <!-- Painted before the stylesheet arrives, so there is no white flash. -->
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #000;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app">
+      <!-- The Cesium viewer (WebGL canvas) fills this element. -->
+      <div id="globe"></div>
+      <!-- HTML overlay UI (Preact) is mounted here, above the canvas. -->
+      <div id="ui"></div>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

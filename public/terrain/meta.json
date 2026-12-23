@@ -1,0 +1,8 @@
+{
+  "encoding": "terrarium",
+  "tileSize": 64,
+  "minZoom": 0,
+  "maxZoom": 5,
+  "urlTemplate": "terrain/{z}/{x}/{y}.png",
+  "heightsIncludeBathymetry": true
+}

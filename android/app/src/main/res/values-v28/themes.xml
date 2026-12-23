@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 9+: draw into the display cutout on the short edges from the first frame. -->
+    <style name="Theme.SkyCordon" parent="Base.Theme.SkyCordon">
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

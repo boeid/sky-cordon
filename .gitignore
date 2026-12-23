@@ -1,0 +1,36 @@
+# Dependencies and builds
+node_modules/
+dist/
+*.tsbuildinfo
+__pycache__/
+
+# Downloads kept by tools/basemap/build_terrain.py
+tools/basemap/.cache/
+
+# Copied from node_modules by scripts/copy-cesium.mjs before every build
+public/cesium/
+
+# Pictures and reports from the play-through (e2e/gameplay.mjs)
+e2e/out/
+
+# Install files: large, and rebuilt with android/build-apk.sh
+*.apk
+*.aab
+
+# Local settings and secrets
+.env
+.env.*
+
+# Private signing keys: never commit them (android/keys/debug.keystore is the one exception)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+keystore.properties
+
+# Logs, editors, systems
+*.log
+.idea/
+.vscode/
+.DS_Store
