@@ -5,16 +5,17 @@
  * If the connection goes while the game runs, what has been streamed stays, but
  * moves under the demo areas: their 10 m pictures are on the device.
  * While it hides them completely, the demo areas and the relief shading are switched
- * off: the globe would otherwise go on loading, keeping and drawing them.
+ * off: the globe would otherwise go on loading, keeping and drawing them. A new place
+ * that is slow to load gets them back meanwhile, the demo areas on top.
  */
 import {
   Credit,
   GeographicTilingScheme,
   ImageryLayer,
+  Request,
   RequestState,
   UrlTemplateImageryProvider,
   type ImageryTypes,
-  type Request,
   type Viewer,
 } from 'cesium';
 
@@ -28,6 +29,8 @@ import {
   detailTileUrl,
   detailView,
   hidesLayersBelow,
+  loadClock,
+  SLOW_LOAD_MS,
 } from '../terrain/detailImagery';
 import { evenSea } from '../terrain/imageryPixels';
 import { isNetworkFailure } from '../terrain/networkGate';
@@ -38,6 +41,14 @@ const PROBE_TIMEOUT_MS = 8000;
 const RETRY_DELAY_MS = 700;
 /** Lighter and more colourful than the source: as bright as the base map it takes over from (compared in pictures). */
 const DETAIL_LOOK = { gamma: 1.3, saturation: 1.2 } as const;
+
+/**
+ * Cesium's own way to drop a request (not in its type declarations): at the next frame the
+ * connection is closed, the request slot freed and the tile's picture marked to be asked for again.
+ */
+function cancelRequest(request: Request): void {
+  (request as Request & { cancel(): void }).cancel();
+}
 
 /** Evens out the colour of the sea, reports how its requests went, and makes none when the switch says so. */
 class DetailProvider extends UrlTemplateImageryProvider {
@@ -61,37 +72,44 @@ class DetailProvider extends UrlTemplateImageryProvider {
     this.errorEvent.addEventListener(() => undefined);
   }
 
-  override requestImage(x: number, y: number, level: number, request?: Request): Promise<ImageryTypes> | undefined {
+  override requestImage(x: number, y: number, level: number, request = new Request()): Promise<ImageryTypes> | undefined {
     // A failed tile: Cesium draws what it has of the levels above, down to the bundled map.
     if (!this.control.mayFetch) return Promise.reject(new Error('detail imagery is not being fetched'));
     const url = detailTileUrl(level, x, y);
-    return this.report(url, request, this.withRetry(url, request));
+    let current = request;
+    const loading = this.withRetry(url, request, (again) => (current = again));
+    // Undefined: too many requests are open, and Cesium asks again later.
+    if (!loading) return undefined;
+    const over = this.control.tileAsked(() => cancelRequest(current));
+    return this.report(url, request, loading.finally(over));
   }
 
   /**
    * Asks once more for a picture lost on the way, as happens on a mobile network: Cesium
    * would not, and the place would stay blurry for as long as its tile is kept.
    */
-  private withRetry(url: string, request?: Request): Promise<ImageryTypes> | undefined {
+  private withRetry(url: string, request: Request, retrying: (again: Request) => void): Promise<ImageryTypes> | undefined {
     // A cross-origin CORS request without credentials, as the service allows for any origin.
     return requestEditedTile(url, request, evenSea)?.catch(async (error: unknown) => {
-      if (request?.state === RequestState.CANCELLED || !isNetworkFailure(tileProblem(error, url))) throw error;
+      if (request.state === RequestState.CANCELLED || !isNetworkFailure(tileProblem(error, url))) throw error;
       await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-      const again = this.control.mayFetch ? requestEditedTile(url, undefined, evenSea) : undefined;
+      const second = new Request();
+      retrying(second);
+      const again = this.control.mayFetch ? requestEditedTile(url, second, evenSea) : undefined;
       if (!again) throw error;
       return again;
     });
   }
 
-  private report(url: string, request: Request | undefined, loading?: Promise<ImageryTypes>): Promise<ImageryTypes> | undefined {
-    return loading?.then(
+  private report(url: string, request: Request, loading: Promise<ImageryTypes>): Promise<ImageryTypes> {
+    return loading.then(
       (image) => {
         this.control.tileLoaded();
         return image;
       },
       (error: unknown) => {
         // Cancelled by Cesium because the tile is no longer wanted: not a failure.
-        if (request?.state !== RequestState.CANCELLED) this.control.tileFailed(tileProblem(error, url));
+        if (request.state !== RequestState.CANCELLED) this.control.tileFailed(tileProblem(error, url));
         throw error;
       },
     );
@@ -150,6 +168,10 @@ export function createDetailImagery(viewer: Viewer, onUseChanged: (inUse: boolea
   /** Bundled layers the streamed pictures hide completely: not drawn, loaded or kept while they do. */
   let below: readonly ImageryLayer[] = [];
   let covering = false;
+  const loadingFor = loadClock();
+  let slow = false;
+  /** Whether the demo areas have been put over the streamed layer. */
+  let areasOnTop = false;
 
   const control = new DetailSwitch({
     probe: probeService,
@@ -163,11 +185,27 @@ export function createDetailImagery(viewer: Viewer, onUseChanged: (inUse: boolea
 
   /** Height decides whether anything is asked for at all, and how strongly it shows. */
   function frame(): void {
+    const loadingMs = loadingFor(viewer.scene.globe.tilesLoaded, performance.now());
+    slow = loadingMs !== null && loadingMs >= SLOW_LOAD_MS;
     if (!layer) return cover(false);
     const view = detailView(viewer.camera.positionCartographic.height, layer.show);
     if (layer.show !== view.show) layer.show = view.show;
     layer.alpha = view.alpha;
-    cover(hidesLayersBelow(view.alpha, control.mayFetch, viewer.scene.globe.tilesLoaded, covering));
+    cover(hidesLayersBelow(view.alpha, control.mayFetch, loadingMs, covering));
+    order();
+  }
+
+  /**
+   * The streamed layer is on top while its pictures arrive. The demo areas go over it while
+   * the network is gone, and while a new place is slow to load: their pictures are on the
+   * device, and an enlarged streamed one from far above would otherwise cover them.
+   */
+  function order(): void {
+    const under = !control.mayFetch || slow;
+    if (!layer || !demoAreas || under === areasOnTop) return;
+    areasOnTop = under;
+    if (under) for (const area of demoAreas) viewer.imageryLayers.raiseToTop(area);
+    else viewer.imageryLayers.raiseToTop(layer);
   }
 
   function cover(now: boolean): void {
@@ -210,13 +248,13 @@ export function createDetailImagery(viewer: Viewer, onUseChanged: (inUse: boolea
       generation = control.generation;
       layer = new ImageryLayer(new DetailProvider(control), { show: false, ...DETAIL_LOOK });
       viewer.imageryLayers.add(layer);
-      frame();
+      areasOnTop = false;
+      // Its pictures are yet to come: taken as a slow place, so that the demo areas stay in
+      // front until they are there. The next frame shows the layer; setting it up here would
+      // count the globe's "complete" from before the layer as a frame.
+      loadingFor(false, performance.now() - SLOW_LOAD_MS);
     }
-    if (layer && demoAreas) {
-      // On top while the network is there; under the demo areas while it is not.
-      if (control.mayFetch) viewer.imageryLayers.raiseToTop(layer);
-      else for (const area of demoAreas) viewer.imageryLayers.raiseToTop(area);
-    }
+    order();
     if (inUse !== control.inUse) {
       inUse = control.inUse;
       fitCredit(inUse);

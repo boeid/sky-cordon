@@ -48,7 +48,8 @@ REGISTRY = os.path.join(HERE, "theaters.json")
 TILE = pipeline.TILE
 
 ATTRIBUTION = ("(c) ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) "
-               "processed by ESA WorldCover consortium (CC BY 4.0)")
+               "processed by ESA WorldCover consortium, CC BY 4.0 "
+               "(https://creativecommons.org/licenses/by/4.0/); colours and tiling modified")
 TERRAIN_ATTRIBUTION_FILE = os.path.join(HERE, "terrain_attribution.txt")
 
 

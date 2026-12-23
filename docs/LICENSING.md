@@ -30,6 +30,7 @@ Conditions that come with these:
 - **NASA** asks for a credit, and its logo and insignia may not be used, nor may the game imply NASA endorses it.
 - **EOX layers from 2018 onward are CC BY-NC-SA 4.0 (non-commercial)**. Only the 2016 and 2017 layers are safe for a commercial release.
 - **CC BY 4.0** requires the credit, a link to the licence, and a note that the imagery was modified (it is re-coloured and re-tiled here).
+- **CesiumJS (Apache 2.0) and Preact (MIT)** require their licence text to go along with every copy handed out. The build copies the licence files of `cesium`, `preact`, `@preact/signals` and `@preact/signals-core` from `node_modules` into `public/licenses/` (`scripts/copy-cesium.mjs`), so they are in `dist/` and in the app. The credits page names CesiumJS and Preact.
 
 ## Sources that need your own account
 
@@ -66,7 +67,8 @@ Kingdom terrain data © Environment Agency copyright and/or database right 2015.
 rights reserved; United States 3DEP (formerly NED) and global GMTED2010 and SRTM
 terrain data courtesy of the U.S. Geological Survey.
 Place names: Made with Natural Earth.
-3D engine: CesiumJS (Apache 2.0).
+3D engine: CesiumJS (Apache License 2.0).
+Buttons and menus: Preact and Preact Signals (MIT License).
 ```
 
 ## Other things that could cause trouble (not copyright)

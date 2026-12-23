@@ -99,6 +99,15 @@ describe('theater data', () => {
     expect(parseTheaterMeta(META).terrainAttribution).toBeUndefined();
   });
 
+  it('credits the pictures with the licence link and says they were changed', () => {
+    const metas = import.meta.glob<unknown>('../public/theaters/*/meta.json', { eager: true, import: 'default' });
+    const attributions = Object.values(metas).map((json) => parseTheaterMeta(json).attribution);
+    expect(attributions.length).toBeGreaterThan(0);
+    for (const credit of attributions) {
+      expect(credit).toContain(', CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); colours and tiling modified');
+    }
+  });
+
   it('matches the files that ship, for every theater present', async () => {
     const metas = import.meta.glob<unknown>('../public/theaters/*/meta.json', { eager: true, import: 'default' });
     const files = new Set(Object.keys(import.meta.glob(['../public/theaters/*/img/*/*/*.jpg', '../public/theaters/*/dem/*/*/*.png'])));

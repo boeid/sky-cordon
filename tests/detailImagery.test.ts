@@ -12,23 +12,29 @@ import {
   DetailSwitch,
   detailView,
   hidesLayersBelow,
+  loadClock,
   FAILURE_LIMIT,
   FIRST_RETRY_MS,
+  LOADED_FRAMES,
   LONGEST_RETRY_MS,
+  QUICK_RETRY_MS,
+  SILENCE_MS,
+  SLOW_LOAD_MS,
 } from '../src/terrain/detailImagery';
 import { HttpStatusError } from '../src/terrain/terrarium';
 
 /** A switch with a hand-wound clock, network and server. */
 function harness() {
   const probes: ((ok: boolean) => void)[] = [];
-  let timers: { run: () => void; ms: number }[] = [];
+  let timers: { run: () => void; ms: number; at: number }[] = [];
   let changes = 0;
+  let now = 0;
   const net = { online: true };
   const control = new DetailSwitch({
     probe: () => new Promise((resolve) => probes.push(resolve)),
     online: () => net.online,
     schedule: (run, ms) => {
-      const timer = { run, ms };
+      const timer = { run, ms, at: now + ms };
       timers.push(timer);
       return () => {
         timers = timers.filter((t) => t !== timer);
@@ -49,6 +55,14 @@ function harness() {
     fire() {
       const [timer] = timers.splice(0, 1);
       timer!.run();
+    },
+    /** Lets `ms` pass and runs the timers that fall due. */
+    wait(ms: number) {
+      now += ms;
+      for (const timer of timers.filter((t) => t.at <= now)) {
+        timers = timers.filter((t) => t !== timer);
+        timer.run();
+      }
     },
   };
 }
@@ -104,12 +118,49 @@ describe('when detail is drawn', () => {
 
   it('switches the layers below off only while nothing of them can be seen', () => {
     // Not before a view is complete, and then without a break while new places load.
-    expect(hidesLayersBelow(1, true, false, false)).toBe(false);
-    expect(hidesLayersBelow(1, true, true, false)).toBe(true);
-    expect(hidesLayersBelow(1, true, false, true)).toBe(true);
+    expect(hidesLayersBelow(1, true, 0, false)).toBe(false);
+    expect(hidesLayersBelow(1, true, null, false)).toBe(true);
+    expect(hidesLayersBelow(1, true, 0, true)).toBe(true);
     // Back at once when it fades, or when the network goes.
-    expect(hidesLayersBelow(0.99, true, true, true)).toBe(false);
-    expect(hidesLayersBelow(1, false, true, true)).toBe(false);
+    expect(hidesLayersBelow(0.99, true, null, true)).toBe(false);
+    expect(hidesLayersBelow(1, false, null, true)).toBe(false);
+  });
+
+  it('brings the layers below back while a place is slow to load, once', () => {
+    const clock = loadClock();
+    let hidden = false;
+    let changes = 0;
+    let now = 0;
+    const frames = (loaded: boolean, count: number, every = 100): boolean => {
+      for (let i = 0; i < count; i++) {
+        const next = hidesLayersBelow(1, true, clock(loaded, (now += every)), hidden);
+        if (next !== hidden) changes++;
+        hidden = next;
+      }
+      return hidden;
+    };
+    expect(frames(true, LOADED_FRAMES)).toBe(true);
+    changes = 0;
+    // A new place: hidden for SLOW_LOAD_MS from the first incomplete frame, then shown.
+    expect(frames(false, 1)).toBe(true);
+    expect(frames(false, 1, SLOW_LOAD_MS - 1)).toBe(true);
+    expect(frames(false, 1, 1)).toBe(false);
+    // A queue that is empty for a moment between two batches is not a loaded globe, nor a new start.
+    expect(frames(true, LOADED_FRAMES - 1)).toBe(false);
+    expect(frames(false, 5)).toBe(false);
+    expect(frames(true, LOADED_FRAMES)).toBe(true);
+    expect(changes).toBe(2);
+    // The next place has the whole time again.
+    expect(frames(false, 1, SLOW_LOAD_MS)).toBe(true);
+  });
+
+  it('counts a loading time only while the globe is incomplete', () => {
+    const clock = loadClock();
+    expect([clock(false, 1000), clock(false, 1500)]).toEqual([0, 500]);
+    // One empty queue does not stop the clock.
+    expect([clock(true, 2000), clock(false, 2500)]).toEqual([1000, 1500]);
+    for (let i = 1; i < LOADED_FRAMES; i++) expect(clock(true, 3000)).not.toBeNull();
+    expect([clock(true, 3000), clock(true, 9000), clock(false, 9500)]).toEqual([null, null, 0]);
   });
 });
 
@@ -174,7 +225,7 @@ describe('detail switch', () => {
       waits.push(h.waits()[0]!);
       h.fire();
     }
-    expect(waits.slice(0, 3)).toEqual([FIRST_RETRY_MS, FIRST_RETRY_MS * 2, FIRST_RETRY_MS * 4]);
+    expect(waits.slice(0, 4)).toEqual([QUICK_RETRY_MS, FIRST_RETRY_MS, FIRST_RETRY_MS * 2, FIRST_RETRY_MS * 4]);
     expect(waits.at(-1)).toBe(LONGEST_RETRY_MS);
     expect(h.probes).toHaveLength(8);
     expect([h.control.inUse, h.changes()]).toEqual([false, 0]);
@@ -237,6 +288,98 @@ describe('detail switch', () => {
     h.control.tileLoaded();
     fail();
     expect(h.waits()).toEqual([FIRST_RETRY_MS]);
+  });
+
+  it('tries again soon after the very first failure only', async () => {
+    const h = harness();
+    h.control.setWanted(true);
+    await h.answer(false);
+    expect(h.waits()).toEqual([QUICK_RETRY_MS]);
+    h.fire();
+    await h.answer(true);
+    h.control.tileLoaded();
+    // Not after a later one, whether of pictures or of a test request.
+    for (let i = 0; i < FAILURE_LIMIT; i++) h.control.tileFailed(lost());
+    expect(h.waits()).toEqual([FIRST_RETRY_MS]);
+    h.control.setWanted(false);
+    h.control.setWanted(true);
+    await h.answer(false);
+    expect(h.waits()).toEqual([FIRST_RETRY_MS]);
+  });
+
+  it('counts failed pictures as the first failure too', async () => {
+    const h = harness();
+    h.control.setWanted(true);
+    await h.answer(true);
+    for (let i = 0; i < FAILURE_LIMIT; i++) h.control.tileFailed(lost());
+    expect(h.waits()).toEqual([FIRST_RETRY_MS]);
+    h.fire();
+    await h.answer(false);
+    expect(h.waits()).toEqual([FIRST_RETRY_MS * 2]);
+  });
+
+  it('takes a silent service for gone and cancels what is open', async () => {
+    const h = harness();
+    h.control.setWanted(true);
+    await h.answer(true);
+    const cancelled: number[] = [];
+    h.control.tileAsked(() => cancelled.push(1));
+    h.wait(SILENCE_MS / 2);
+    // A later picture does not give the service more time.
+    const over = h.control.tileAsked(() => cancelled.push(2));
+    h.wait(SILENCE_MS / 2 - 1);
+    expect([h.control.mayFetch, cancelled]).toEqual([true, []]);
+    h.wait(1);
+    expect([h.control.inUse, h.control.mayFetch, cancelled, h.waits()]).toEqual([true, false, [1, 2], [FIRST_RETRY_MS]]);
+    // The cancelled requests end afterwards, which changes nothing.
+    over();
+    expect(h.waits()).toEqual([FIRST_RETRY_MS]);
+    // Tried again by the usual rules.
+    h.wait(FIRST_RETRY_MS);
+    await h.answer(true);
+    expect([h.control.mayFetch, h.control.generation]).toEqual([true, 1]);
+  });
+
+  it('waits on while pictures trickle in, however old one of them is', async () => {
+    const h = harness();
+    h.control.setWanted(true);
+    await h.answer(true);
+    let cancelled = 0;
+    h.control.tileAsked(() => cancelled++);
+    for (let i = 0; i < 20; i++) {
+      const over = h.control.tileAsked(() => cancelled++);
+      h.wait(SILENCE_MS - 1);
+      over();
+      // A picture, or an error page: both are answers.
+      if (i % 2) h.control.tileLoaded();
+      else h.control.tileFailed(new HttpStatusError(404, 'u'));
+    }
+    expect([h.control.mayFetch, cancelled]).toEqual([true, 0]);
+    h.wait(SILENCE_MS);
+    expect([h.control.mayFetch, cancelled]).toEqual([false, 1]);
+  });
+
+  it('counts silence only while a picture is waited for', async () => {
+    const h = harness();
+    h.control.setWanted(true);
+    await h.answer(true);
+    // Cancelled by Cesium: no longer waited for, and no failure.
+    h.control.tileAsked(() => undefined)();
+    expect(h.waits()).toEqual([]);
+    h.wait(10 * SILENCE_MS);
+    h.control.tileAsked(() => undefined);
+    h.wait(SILENCE_MS - 1);
+    expect(h.control.mayFetch).toBe(true);
+  });
+
+  it('cancels what is open when it stops for another reason', async () => {
+    const h = harness();
+    h.control.setWanted(true);
+    await h.answer(true);
+    let cancelled = 0;
+    h.control.tileAsked(() => cancelled++);
+    h.control.setWanted(false);
+    expect([cancelled, h.waits()]).toEqual([1, []]);
   });
 
   it('does not take a missing tile for a lost connection', async () => {
