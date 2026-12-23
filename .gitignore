@@ -9,6 +9,7 @@ tools/basemap/.cache/
 
 # Copied from node_modules by scripts/copy-cesium.mjs before every build
 public/cesium/
+public/licenses/
 
 # Pictures and reports from the play-through (e2e/gameplay.mjs)
 e2e/out/

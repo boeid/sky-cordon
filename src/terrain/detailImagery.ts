@@ -65,14 +65,35 @@ export function detailView(cameraHeight: number, shown: boolean): DetailView {
   return { show, alpha: show ? alpha : 0 };
 }
 
+/** A new place that takes longer than this to load shows the layers below meanwhile. */
+export const SLOW_LOAD_MS = 6_000;
+/**
+ * Complete frames in a row before the globe counts as loaded: its queue can be empty for a
+ * frame between two batches. No more than two, so that the layers below are hidden again
+ * by the time whenTilesLoaded reports the view.
+ */
+export const LOADED_FRAMES = 2;
+
+/** Told every frame whether the globe is complete; answers for how long it has not been, or null when it is. */
+export function loadClock(): (loaded: boolean, now: number) => number | null {
+  let since: number | null = null;
+  let quiet = 0;
+  return (loaded, now) => {
+    quiet = loaded ? quiet + 1 : 0;
+    if (!loaded) since ??= now;
+    else if (quiet >= LOADED_FRAMES) since = null;
+    return since === null ? null : now - since;
+  };
+}
+
 /**
  * Whether the streamed pictures hide the bundled demo areas and relief shading, so that
- * those need not be loaded, kept or drawn. It starts once a view is complete (`loaded`),
- * and ends as soon as anything below can be seen or is needed again. `before` is the
- * answer of the frame before.
+ * those need not be loaded, kept or drawn. It starts once a view is complete (`loadingMs`
+ * null, see loadClock), and ends as soon as anything below can be seen or is needed again,
+ * also when a new place is slow to load. `before` is the answer of the frame before.
  */
-export function hidesLayersBelow(alpha: number, mayFetch: boolean, loaded: boolean, before: boolean): boolean {
-  return mayFetch && alpha === 1 && (before || loaded);
+export function hidesLayersBelow(alpha: number, mayFetch: boolean, loadingMs: number | null, before: boolean): boolean {
+  return mayFetch && alpha === 1 && (loadingMs === null || (before && loadingMs < SLOW_LOAD_MS));
 }
 
 /**
@@ -91,6 +112,10 @@ export function detailPreference(fromUrl: boolean | null): (setting: boolean) =>
 
 /** Consecutive tiles that fail to connect before the service counts as gone. */
 export const FAILURE_LIMIT = 4;
+/** No answer for this long while pictures are waited for: the service has gone silent without an error. */
+export const SILENCE_MS = 15_000;
+/** After the very first failure: often one lost request, with the player looking at the blurry map. */
+export const QUICK_RETRY_MS = 3_000;
 export const FIRST_RETRY_MS = 30_000;
 export const LONGEST_RETRY_MS = 10 * 60_000;
 
@@ -117,7 +142,12 @@ export class DetailSwitch {
   private probing = false;
   private failures = 0;
   private retryMs = FIRST_RETRY_MS;
+  private failedBefore = false;
   private cancelRetry: (() => void) | null = null;
+  /** The cancellers of the pictures being waited for. */
+  private readonly waiting = new Set<() => void>();
+  private cancelSilence: (() => void) | null = null;
+  private away = false;
   /** Answers to probes of an earlier round are ignored. */
   private round = 0;
   private reloads = 0;
@@ -160,19 +190,48 @@ export class DetailSwitch {
     this.report();
   }
 
+  /**
+   * The app left the screen or came back to it. Away from it a phone may hold up answers and
+   * timers, which is no silence; back on it the player should not have to wait for the next retry.
+   */
+  screenChanged(visible: boolean): void {
+    this.away = !visible;
+    if (!visible) this.stopAwaiting();
+    else if (this.fetching) this.answered();
+    else if (this.wanted && !this.probing) {
+      this.cancelRetry?.();
+      this.cancelRetry = null;
+      this.tryNow();
+    }
+  }
+
+  /**
+   * A picture is being waited for; `cancel` really stops its request. Call the result
+   * when the wait is over, however it ended.
+   */
+  tileAsked(cancel: () => void): () => void {
+    const picture = (): void => cancel();
+    this.waiting.add(picture);
+    if (this.waiting.size === 1) this.awaitAnswer();
+    return () => {
+      if (this.waiting.delete(picture) && this.waiting.size === 0) this.stopAwaiting();
+    };
+  }
+
   tileLoaded(): void {
+    this.answered();
     this.failures = 0;
     // Only a tile that arrives shortens the wait again: a probe can succeed while tiles fail.
     this.retryMs = FIRST_RETRY_MS;
   }
 
   tileFailed(error: unknown): void {
+    // An error page is an answer too.
+    if (error instanceof HttpStatusError) this.answered();
     // A tile the server simply does not have says nothing about the connection.
     if (!this.mayFetch || (error instanceof HttpStatusError && !isNetworkFailure(error))) return;
     if (++this.failures < FAILURE_LIMIT) return;
-    this.rest();
-    this.retryLater();
-    this.report();
+    this.giveUp();
   }
 
   dispose(): void {
@@ -180,8 +239,41 @@ export class DetailSwitch {
     this.rest();
   }
 
-  /** Stops fetching and forgets pending retries and probes. */
+  /** The service counts as gone: stop, and try again later. */
+  private giveUp(): void {
+    this.rest();
+    this.retryLater();
+    this.report();
+  }
+
+  /**
+   * Counted from the service's last answer, not from when one picture was asked for:
+   * on a slow network pictures still trickle in, one after the other.
+   */
+  private awaitAnswer(): void {
+    this.stopAwaiting();
+    if (this.away) return;
+    this.cancelSilence = this.deps.schedule(() => {
+      this.cancelSilence = null;
+      this.giveUp();
+    }, SILENCE_MS);
+  }
+
+  private answered(): void {
+    if (this.waiting.size > 0) this.awaitAnswer();
+  }
+
+  private stopAwaiting(): void {
+    this.cancelSilence?.();
+    this.cancelSilence = null;
+  }
+
+  /** Stops fetching, cancels what is open and forgets pending retries and probes. */
   private rest(): void {
+    const open = [...this.waiting];
+    this.waiting.clear();
+    this.stopAwaiting();
+    for (const cancel of open) cancel();
     this.round++;
     this.probing = false;
     this.fetching = false;
@@ -203,18 +295,21 @@ export class DetailSwitch {
         this.fetching = true;
         this.report();
       } else {
-        this.retryLater();
+        this.retryLater(true);
       }
     });
   }
 
-  private retryLater(): void {
-    const wait = this.retryMs;
+  /** `probe`: a test request failed, which the first time of all is tried again soon. */
+  private retryLater(probe = false): void {
+    const quick = probe && !this.failedBefore;
+    this.failedBefore = true;
+    const wait = quick ? QUICK_RETRY_MS : this.retryMs;
+    if (!quick) this.retryMs = Math.min(LONGEST_RETRY_MS, wait * 2);
     this.cancelRetry = this.deps.schedule(() => {
       this.cancelRetry = null;
       this.tryNow();
     }, wait);
-    this.retryMs = Math.min(LONGEST_RETRY_MS, wait * 2);
   }
 
   private describe(): string {

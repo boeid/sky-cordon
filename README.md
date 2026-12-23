@@ -145,7 +145,8 @@ The same scenario, seed and numbers always play out the same way, unless the pla
 - Online, `tiles.maps.eox.at` streams a sharp picture (about 10 m) over everything: it fades in from
   2,500 km of camera height and is complete at 1,500 km (`src/scene/detailImagery.ts`). From then on the
   demo areas and the relief shading under it are switched off, which saves memory; they come back when
-  the network goes. The service's own water has a dark collar round every coast, so
+  the network goes, when the service sends nothing for 15 s, and while a new place is slow to load.
+  The service's own water has a dark collar round every coast, so
   `src/terrain/imageryPixels.ts` evens the sea out to one colour. Without the service, the picture
   outside the demo areas is NASA Blue Marble (zoom 6), and `src/scene/hillshade.ts` shades it from the
   terrain, so that hills can be read where the picture itself is blurry.

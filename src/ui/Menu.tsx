@@ -257,7 +257,10 @@ function SettingsPage({ store }: PageProps) {
         options={onOff}
         onPick={(v) => set({ onlineImagery: v === 'on' })}
       />
-      <p class="sc-dim sc-setting-note">Downloads sharper pictures of the ground. This uses mobile data: roughly 5 MB for each new place.</p>
+      <p class="sc-dim sc-setting-note">
+        Downloads sharper pictures, roughly 5 MB of mobile data for each new place. When off, the shape of the land still loads
+        online, using some data.
+      </p>
       <h3>Sound</h3>
       <Segmented label="Sound" value={settings.sound ? 'on' : 'off'} options={onOff} onPick={(v) => set({ sound: v === 'on' })} />
       <h3>Labels</h3>
@@ -284,6 +287,7 @@ function CreditsPage({ extras }: PageProps) {
           <li key={text}>{text}</li>
         ))}
         <li>City list made with Natural Earth.</li>
+        <li>Made with CesiumJS (Apache License 2.0) and Preact (MIT License).</li>
       </ul>
       <p>The rules and unit numbers are game values, not exact real data. They describe no particular equipment.</p>
     </>
