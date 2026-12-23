@@ -162,6 +162,13 @@ describe('when detail is drawn', () => {
     for (let i = 1; i < LOADED_FRAMES; i++) expect(clock(true, 3000)).not.toBeNull();
     expect([clock(true, 3000), clock(true, 9000), clock(false, 9500)]).toEqual([null, null, 0]);
   });
+
+  it('can be set back, to take a place that is loading already for a slow one', () => {
+    const clock = loadClock();
+    clock(false, 1000);
+    clock(false, 2000 - SLOW_LOAD_MS);
+    expect(clock(false, 2016)).toBeGreaterThanOrEqual(SLOW_LOAD_MS);
+  });
 });
 
 describe('detail preference', () => {

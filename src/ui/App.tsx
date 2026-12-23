@@ -159,7 +159,10 @@ export function App({ store, extras }: { store: Store; extras: UiExtras }) {
           <Icon name="back" />
         </button>
       )}
-      {!modal && phase === 'run' && !inspectorShown && <FanButtons store={store} under={inspector} />}
+      {/* A battery's own panel has the switch. Looking at a threat is when the buttons are needed most. */}
+      {!modal && phase === 'run' && (!inspectorShown || selection?.type === 'threat') && (
+        <FanButtons store={store} place={inspectorShown ? 'beside' : inspector ? 'under' : 'corner'} />
+      )}
       {!modal && phase === 'run' && <RunStatus store={store} />}
       {!modal && phase === 'run' && <ThreatStrip store={store} />}
       {!modal && phase === 'run' && <SkipStatus store={store} />}

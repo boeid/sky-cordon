@@ -20,6 +20,8 @@
   --top: calc(var(--safe-top, 0px) + 4px);
   --left: calc(var(--safe-left, 0px) + 6px);
   --right: calc(var(--safe-right, 0px) + 6px);
+  /* Width of the unit panel. */
+  --inspector: 248px;
   /* Keeps clear of the map credits along the bottom edge. */
   --bottom: calc(var(--safe-bottom, 0px) + 20px);
   --below-bar: calc(var(--top) + 50px);
@@ -532,7 +534,7 @@
 
 .sc-inspector {
   right: var(--right);
-  width: 248px;
+  width: var(--inspector);
 }
 
 .sc-phase-run .sc-inspector {
@@ -824,6 +826,10 @@
 
 .sc-fans.sc-fans-under {
   --name: 50px;
+}
+
+.sc-fans.sc-fans-beside {
+  right: calc(var(--right) + var(--inspector) + 6px);
 }
 
 .sc-btn.sc-fan-btn {
@@ -1502,7 +1508,7 @@
     width: 260px;
   }
 
-  .sc-inspector {
-    width: 280px;
+  .sc-app {
+    --inspector: 280px;
   }
 }

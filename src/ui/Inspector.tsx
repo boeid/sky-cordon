@@ -227,6 +227,7 @@ function RadarFan({
   spec,
   fan,
   switching,
+  switchS,
   alive,
 }: {
   store: Store;
@@ -235,6 +236,8 @@ function RadarFan({
   fan: FanNumber;
   /** Null while planning. */
   switching: number | null;
+  /** How long a change takes: in a run, what that run goes by. */
+  switchS: number;
   alive: boolean;
 }) {
   const planning = store.phase.value === 'plan';
@@ -254,8 +257,8 @@ function RadarFan({
           <Segmented label="Fan in use" value={fan} options={FANS} onPick={(next) => store.setFan(unit.id, next)} />
           <p class="sc-fan-status" role="status">
             {switching !== null
-              ? fanStatus(fan, switching, spec.fanSwitchS)
-              : `On when the run starts. In a run, changing takes ${spec.fanSwitchS} s.`}
+              ? fanStatus(fan, switching, switchS)
+              : `On when the run starts. In a run, changing takes ${switchS} s.`}
           </p>
         </>
       )}
@@ -321,6 +324,7 @@ function DefenceDetails({ store, onCollapse, onEditNumbers, unit }: Details & { 
       spec={spec}
       fan={live?.fan ?? unit.fan ?? 1}
       switching={live?.switching ?? null}
+      switchS={live?.switchS ?? spec.fanSwitchS}
       alive={live?.alive ?? true}
     />
   );

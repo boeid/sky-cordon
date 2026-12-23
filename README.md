@@ -39,8 +39,8 @@ or, for the version that ships: `npm run build`, then `npm run preview` (http://
   and does not fire. On the map a solid fan is being looked through, a dashed one is not.
 - **Working together:** missile batteries share out the threats, so that no two go for the same one
   (two when you give it priority). The most urgent goes to the battery best placed for it; one that
-  is reloading or has its hands full leaves its threats to any other that can reach them, and the
-  list of events says who helps whom.
+  is reloading or has its hands full leaves its threats to any other that can reach them. When one
+  steps in for a battery that has its hands full, the list of events says so.
 - **During the run:** pause, 1x to 240x, skip to the next launch, or skip to the action (the next
   interceptor, gun burst or impact). Tap a threat, or its chip along the bottom, to follow it or give
   it priority. The camera button goes round Free, Follow, Top down and Unit view.

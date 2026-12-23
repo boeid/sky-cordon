@@ -19,8 +19,8 @@ export function HelpText() {
       <p>
         <b>Working together.</b> Missile batteries share out the threats: no two go for the same one, unless you give
         it priority, and then two do. The most urgent threat goes to the battery best placed for it. One that is
-        reloading or has its hands full leaves its threats to any other that can reach them, and the list of events
-        says who helps whom. "Can hit" in a panel says what a battery can shoot at.
+        reloading or has its hands full leaves its threats to any other that can reach them. When one steps in for a
+        battery that has its hands full, the list of events says so. "Can hit" in a panel says what a battery can shoot at.
       </p>
       <p>
         <b>Run.</b> Press RUN. Speed time up to 240x, skip to the next launch, or "Skip to the action" to jump to the

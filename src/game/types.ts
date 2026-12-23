@@ -229,6 +229,8 @@ export interface DefenceState {
   readonly fan: FanNumber | null;
   /** Seconds until that fan is on. Above 0 the unit's own sensor sees nothing and the unit does not fire. */
   readonly switching: number;
+  /** Seconds a change of fan takes in this run, whatever the unit editor says by now. */
+  readonly switchS: number;
 }
 
 export interface LauncherState {

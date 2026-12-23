@@ -54,7 +54,6 @@ export function fanUnits(scenario: Scenario, catalog: Catalog, run: readonly Def
     const same = scenario.defences.filter((x) => x.kind === d.kind);
     const other: FanNumber = d.fan === 1 ? 2 : 1;
     const left = secondsLeft(d.switching);
-    const total = catalog.defences[d.kind].fanSwitchS;
     const name = (fan: FanNumber): string => `fan ${fan}, facing ${compassPoint(facingOf(unit, fan)).full}`;
     const state = left > 0 ? `changing to ${name(d.fan)}, ${left} s left` : `${name(d.fan)}, is on`;
     const tap = `Tap to change ${left > 0 ? 'back ' : ''}to ${name(other)}`;
@@ -67,7 +66,7 @@ export function fanUnits(scenario: Scenario, catalog: Catalog, run: readonly Def
         looks: compassPoint(facingOf(unit, d.fan)).short,
         other,
         left,
-        share: left > 0 && total > 0 ? Math.min(1, d.switching / total) : 0,
+        share: left > 0 ? Math.min(1, d.switching / d.switchS) : 0,
         label: `${unitLabel(scenario, catalog, d.id)}: ${state}. ${tap}`,
       },
     ];

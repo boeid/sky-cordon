@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_CATALOG, createSimulation, flatTerrain } from '../../src/game';
+import { CATALOG_FIELDS, DEFAULT_CATALOG, createSimulation, flatTerrain, withCatalogValue } from '../../src/game';
 import type { Scenario } from '../../src/game';
 import { compassPoint, fanStatus, fanUnits, secondsLeft } from '../../src/ui/fans';
 
@@ -65,6 +65,14 @@ describe('the quick fan buttons', () => {
     );
     sim.advance(7);
     expect([units(sim)[0]!.fan, units(sim)[0]!.left, units(sim)[0]!.share]).toEqual([2, 0, 0]);
+  });
+
+  it('go by the time the run started with, not by a number edited since', () => {
+    const slow = withCatalogValue(DEFAULT_CATALOG, CATALOG_FIELDS.find((f) => f.kind === 'longRange' && f.key === 'fanSwitchS')!, 40);
+    const sim = createSimulation(scenario, flatTerrain(), slow);
+    sim.switchFan('d1', 2);
+    sim.advance(10);
+    expect(units(sim)[0]).toMatchObject({ left: 30, share: 0.75 });
   });
 
   it('leave out a destroyed unit', () => {

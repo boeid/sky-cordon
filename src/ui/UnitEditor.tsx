@@ -209,7 +209,10 @@ export function UnitEditor({
             <Icon name="close" />
           </button>
         </header>
-        <p class="sc-editor-note">Numbers are game values, not exact real data. Change them as you like.</p>
+        <p class="sc-editor-note">
+          Numbers are game values, not exact real data. Change them as you like.
+          {store.phase.value !== 'plan' && ' The run under way keeps the old ones.'}
+        </p>
         <div class="sc-editor-main">
           <nav class="sc-scroll sc-editor-list" ref={list}>
             {SECTIONS.map((section) => (

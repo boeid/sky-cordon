@@ -1265,7 +1265,7 @@ async function fanRun(long, high) {
   check('the panel counts down too, at its top', (await fanLineSays('Switching: 7 s. Fan 2 is coming.')) && (await chosenInPanel()) === 'Fan 2' && (await switchInView()), await fanLine());
   await state((s) => s.advance(1));
   check('and goes on counting while it is open', await fanLineSays('Switching: 6 s. Fan 2 is coming.'), await fanLine());
-  check('with a side panel open the buttons make room', (await page.locator('.sc-fans').count()) === 0);
+  check("with the battery's own panel open the buttons make room", (await page.locator('.sc-fans').count()) === 0);
   const dim = [await shareOfArc(long, one, 160), await shareOfArc(long, two, 160)];
   check('while changing both fans are dashed', dim.every((share) => share > 0.2 && share < 0.9), dim.map(percent).join(' and '));
   await shot('33-run-changing-panel');
@@ -1361,6 +1361,13 @@ async function fanGame(high) {
   check('the feed says who helps whom, in one line of help, whole', (await help.count()) === 1 && /battery( \d)? helps .+battery/.test(line) && !cut, line);
   await fansClear('in a busy run');
   await shot('37-run-helps');
+  // Looking at a threat is when they are needed most.
+  await page.locator('.sc-chip').first().tap();
+  await page.locator('.sc-inspector').waitFor();
+  check("beside a threat's panel the fan buttons stay", (await page.locator('.sc-fan-btn').count()) >= 2);
+  await fansClear("beside a threat's panel");
+  await shot('38-run-threat-panel');
+  await state((s) => s.select(null));
   await tapButton('END');
 }
 

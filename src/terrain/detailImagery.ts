@@ -74,13 +74,16 @@ export const SLOW_LOAD_MS = 6_000;
  */
 export const LOADED_FRAMES = 2;
 
-/** Told every frame whether the globe is complete; answers for how long it has not been, or null when it is. */
+/**
+ * Told every frame whether the globe is complete; answers for how long it has not been, or null
+ * when it is. A time before the present one makes the loading count from then.
+ */
 export function loadClock(): (loaded: boolean, now: number) => number | null {
   let since: number | null = null;
   let quiet = 0;
   return (loaded, now) => {
     quiet = loaded ? quiet + 1 : 0;
-    if (!loaded) since ??= now;
+    if (!loaded) since = Math.min(since ?? now, now);
     else if (quiet >= LOADED_FRAMES) since = null;
     return since === null ? null : now - since;
   };

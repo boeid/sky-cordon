@@ -9,8 +9,13 @@ import { Icon, UnitIcon } from './icons';
 /** A second tap on a button this soon is a double tap: it must not order the change back, which would cost another one. */
 const DOUBLE_TAP_MS = 500;
 
-/** `under`: the name of a tucked away panel stands where the list would start. */
-export function FanButtons({ store, under }: { store: Store; under: boolean }) {
+/**
+ * In the corner under END; `under` the name of a tucked away panel that stands there, or
+ * `beside` the panel that does.
+ */
+export type FanPlace = 'corner' | 'under' | 'beside';
+
+export function FanButtons({ store, place }: { store: Store; place: FanPlace }) {
   // The seconds of a change go by quickly at 4x: keep up with them.
   useRunFrame(store, 100);
   const lastTap = useRef({ id: '', at: -Infinity });
@@ -19,7 +24,7 @@ export function FanButtons({ store, under }: { store: Store; under: boolean }) {
   const units = fanUnits(store.scenario.value, store.catalog.value, sim.defences);
   if (units.length === 0) return null;
   return (
-    <div class={`sc-fans sc-scroll${under ? ' sc-fans-under' : ''}`} role="group" aria-label="Radar fans">
+    <div class={`sc-fans sc-scroll sc-fans-${place}`} role="group" aria-label="Radar fans">
       {units.map((u) => (
         <button
           key={u.id}

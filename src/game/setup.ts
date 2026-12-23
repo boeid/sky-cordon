@@ -42,6 +42,7 @@ function makeDefences(scenario: Scenario, world: Pick<World, 'catalog' | 'terrai
       get switching(): number {
         return Math.max(0, this.fanReadyStep - clock()) / STEPS_PER_SECOND;
       },
+      switchS: spec.fanSwitchS,
       spec,
       mast: toVec(pos.lon, pos.lat, pos.h + spec.mastM),
       fans: first && second ? [first, second] : null,
