@@ -1075,6 +1075,10 @@ const quickSays = async (unit) => {
   return { text: (await quickButton(unit).innerText()).replace(/\s+/g, ' ').trim(), label: await quickButton(unit).getAttribute('aria-label') };
 };
 
+const POINTS = [['N', 'north'], ['NE', 'north-east'], ['E', 'east'], ['SE', 'south-east'], ['S', 'south'], ['SW', 'south-west'], ['W', 'west'], ['NW', 'north-west']];
+/** The compass point of a bearing, as the quick buttons write it (0) and as they say it (1). */
+const pointOf = (deg, form = 0) => POINTS[Math.round(wrap(deg) / 45) % 8][form];
+
 /** The quick buttons may not lie over anything else on the screen. */
 async function fansClear(what) {
   const over = await page.evaluate(() => {
@@ -1234,7 +1238,12 @@ async function fanRun(long, high) {
   const units = await page.locator('.sc-fan-btn').count();
   const first = await quickSays('Long-range battery');
   check('one button for each battery with fans', units === (await state((s) => s.sim.value.defences.filter((d) => d.fan !== null).length)) && units >= 2, `${units} buttons`);
-  check('it says which fan is on and what a tap does', first.text === 'Fan 1 is on' && first.label === 'Long-range battery: fan 1 is on. Tap to change to fan 2', `${first.text} / ${first.label}`);
+  check(
+    'it says which fan is on, where it looks and what a tap does',
+    first.text === `Fan 1 on, ${pointOf(one)}` &&
+      first.label === `Long-range battery: fan 1, facing ${pointOf(one, 1)}, is on. Tap to change to fan 2, facing ${pointOf(two, 1)}`,
+    `${first.text} / ${first.label}`,
+  );
   check('the pointer shows the fan that is on', pointsAt(await wedges(long), one));
   const arcs = (facing) => [-0.5, -0.2, 0.2, 0.5].map((k) => at(long, facing + k * 60, 160));
   // Nothing is selected: what changes on the map when the fan does is the quiet fan itself.
@@ -1249,7 +1258,7 @@ async function fanRun(long, high) {
   check('one tap orders the other fan', started.fan === 2 && Math.abs(started.switching - 10) < 1e-6 && changing.text === 'Fan 2 in 10 s', `${JSON.stringify(started)}, ${changing.text}`);
   await state((s) => s.advance(3));
   const later = await quickSays('Long-range battery');
-  check('the button counts the seconds down', later.text === 'Fan 2 in 7 s' && later.label === 'Long-range battery: changing to fan 2, 7 s left. Tap to change back to fan 1', `${later.text} / ${later.label}`);
+  check('the button counts the seconds down', later.text === 'Fan 2 in 7 s' && later.label === `Long-range battery: changing to fan 2, facing ${pointOf(two, 1)}, 7 s left. Tap to change back to fan 1, facing ${pointOf(one, 1)}`, `${later.text} / ${later.label}`);
   check('no pointer while the fan changes', (await wedges(long)).length === 0);
   await shot('32-run-changing');
   await state((s, id) => s.select({ type: 'defence', id }), long.id);
@@ -1282,14 +1291,14 @@ async function fanRun(long, high) {
   await tapButton('Back 10 seconds');
   await tapButton('Back 10 seconds');
   const before = await quickSays('Long-range battery');
-  check('back in time the old fan is on again', before.text === 'Fan 1 is on' && (await inRun(long.id)).fan === 1, `${before.text} at ${(await state((s) => s.sim.value.time)).toFixed(1)} s`);
+  check('back in time the old fan is on again', before.text === `Fan 1 on, ${pointOf(one)}` && (await inRun(long.id)).fan === 1, `${before.text} at ${(await state((s) => s.sim.value.time)).toFixed(1)} s`);
   check('and the pointer is back', pointsAt(await wedges(long), one));
   const quietBack = await drawnPicture();
   const back = (await changedAt(quietOne, quietBack, spots)).filter((_, i) => free[i]);
   check('and so is the fan on the map', back.every((changed) => !changed), `${back.filter(Boolean).length} of ${back.length} places differ`);
   await shot('35-run-back-in-time');
   await state((s, t) => s.advance(t - s.sim.value.time), after);
-  check('played again, the change is made again', (await quickSays('Long-range battery')).text === 'Fan 2 is on');
+  check('played again, the change is made again', (await quickSays('Long-range battery')).text === `Fan 2 on, ${pointOf(two)}`);
 
   // Back in the panel, with its own switch.
   await state((s, id) => s.select({ type: 'defence', id }), long.id);
@@ -1301,9 +1310,17 @@ async function fanRun(long, high) {
   // The other places the list has to fit.
   await tapButton('Hide this panel');
   await tapButton('Timeline');
-  await quickButton('High-altitude battery').tap();
+  // As fast as a finger that slips.
+  await quickButton('High-altitude battery').evaluate((b) => {
+    b.click();
+    b.click();
+  });
   await state((s) => s.advance(4));
-  check('the other battery changes by its own button', (await quickSays('High-altitude battery')).text === 'Fan 2 in 6 s' && (await inRun(high.id)).fan === 2 && (await quickSays('Long-range battery')).text === 'Fan 1 is on');
+  check(
+    'the other battery changes by its own button, and a double tap is one change',
+    (await quickSays('High-altitude battery')).text === 'Fan 2 in 6 s' && (await inRun(high.id)).fan === 2 && (await quickSays('Long-range battery')).text === `Fan 1 on, ${pointOf(one)}`,
+    (await quickSays('High-altitude battery')).text,
+  );
   await fansClear('with the timeline open and a panel tucked away');
   await shot('36-run-timeline');
   await tapButton('Timeline');

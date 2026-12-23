@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_CATALOG, createSimulation, flatTerrain } from '../../src/game';
 import type { Scenario } from '../../src/game';
-import { fanStatus, fanUnits, secondsLeft } from '../../src/ui/fans';
+import { compassPoint, fanStatus, fanUnits, secondsLeft } from '../../src/ui/fans';
 
 const pos = { lon: 10, lat: 45 };
 const scenario: Scenario = {
@@ -11,7 +11,7 @@ const scenario: Scenario = {
   seed: 1,
   sites: [{ id: 's1', kind: 'city', pos }],
   defences: [
-    { id: 'd1', kind: 'longRange', pos, mode: 'auto' },
+    { id: 'd1', kind: 'longRange', pos, mode: 'auto', facingDeg: 312, facing2Deg: 95 },
     { id: 'd2', kind: 'mediumRange', pos, mode: 'auto' },
     { id: 'd3', kind: 'longRange', pos, mode: 'auto', fan: 2 },
     { id: 'd4', kind: 'highAltitude', pos, mode: 'auto' },
@@ -41,8 +41,16 @@ describe('the quick fan buttons', () => {
     ]);
   });
 
-  it('name the unit, the fan that is on and what a tap does', () => {
-    expect(units(start())[0]!.label).toBe('Long-range battery 1: fan 1 is on. Tap to change to fan 2');
+  it('name the unit, the fan that is on, where it looks and what a tap does', () => {
+    const [first, second] = units(start());
+    expect(first!.label).toBe('Long-range battery 1: fan 1, facing north-west, is on. Tap to change to fan 2, facing east');
+    expect([first!.looks, second!.looks]).toEqual(['NW', 'S']);
+  });
+
+  it('round the direction to one of eight compass points', () => {
+    expect([0, 22, 23, 90, 180.4, 225, 337, 338, 359.9, -45].map((deg) => compassPoint(deg).short)).toEqual([
+      'N', 'N', 'NE', 'E', 'S', 'SW', 'NW', 'N', 'N', 'NW',
+    ]);
   });
 
   it('count down while the unit changes, and then show the new fan', () => {
@@ -52,7 +60,9 @@ describe('the quick fan buttons', () => {
     const changing = units(sim)[0]!;
     expect([changing.fan, changing.other, changing.left]).toEqual([2, 1, 7]);
     expect(changing.share).toBeCloseTo(0.7, 6);
-    expect(changing.label).toBe('Long-range battery 1: changing to fan 2, 7 s left. Tap to change back to fan 1');
+    expect(changing.label).toBe(
+      'Long-range battery 1: changing to fan 2, facing east, 7 s left. Tap to change back to fan 1, facing north-west',
+    );
     sim.advance(7);
     expect([units(sim)[0]!.fan, units(sim)[0]!.left, units(sim)[0]!.share]).toEqual([2, 0, 0]);
   });

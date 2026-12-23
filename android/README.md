@@ -111,14 +111,14 @@ Lint reports 0 errors and 3 warnings, all left on purpose:
 
 ## Not tested
 
-The first build (0.1.0) was played on one phone, without measurements. This one
-(0.2.0) has not been on a phone or an emulator: the build, the APK's contents and
+The builds 0.1.0 and 0.2.0 were played on one phone, without measurements. This one
+(0.3.0) has not been on a phone or an emulator: the build, the APK's contents and
 signature, and the web files (in desktop Chromium) were checked. None of the
 following was checked for it:
 
 - Installing and starting the APK.
 - The game inside Android WebView: speed, memory use, heat, WebGL on a real GPU.
-  This build draws a sharper map than 0.1.0 and needs more of all of them.
+  Since 0.2.0 the map is drawn sharper and needs more of all of them.
 - Which WebView version is needed. The web build targets ES2022, so a phone
   whose WebView was never updated may show only a black screen.
 - Touch controls, the back button and back gesture, pause and resume.
