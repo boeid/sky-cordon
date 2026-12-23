@@ -151,4 +151,16 @@ describe('changing fans during a run', () => {
     sim.switchFan('d', 1);
     expect(live(sim)).toMatchObject({ fan: 1, switching: 10 });
   });
+
+  it('can still be taken back for nothing after a restore to the moment of the order', () => {
+    const sim = fromTheWest(twoWays());
+    sim.advance(5);
+    sim.switchFan('d', 2);
+    const saved = sim.snapshot();
+    sim.advance(3);
+    sim.switchFan('d', 1);
+    sim.restore(saved);
+    sim.switchFan('d', 1);
+    expect(live(sim)).toMatchObject({ fan: 1, switching: 0 });
+  });
 });

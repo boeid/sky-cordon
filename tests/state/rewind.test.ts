@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { createSimulation, sanitizeCatalog, flatTerrain, mulberry32 } from '../../src/game';
-import type { DefenceMode, SimEvent, Simulation } from '../../src/game';
+import type { DefenceMode, FanNumber, SimEvent, Simulation } from '../../src/game';
 import { EVENT_LIMIT, KEYFRAME_STEPS, MAX_KEYFRAMES, MAX_KEYFRAME_OBJECTS } from '../../src/state';
 import type { Store, StoreDeps } from '../../src/state';
 import { Timeline } from '../../src/state/timeline';
@@ -31,7 +31,7 @@ function look(sim: Simulation): unknown {
     interceptors: sim.interceptors.map((i) => [fly(i), i.threatId, i.defenceId]),
     debris: sim.debris.map(fly),
     sites: sim.sites.map((s) => [s.id, s.hp, s.alive]),
-    defences: sim.defences.map((d) => [d.id, d.hp, d.alive, d.mode, d.ammo, d.reload, d.busyChannels]),
+    defences: sim.defences.map((d) => [d.id, d.hp, d.alive, d.mode, d.ammo, d.reload, d.busyChannels, d.fan, d.switching]),
     launchers: sim.launchers.map((l) => [l.id, l.launched, l.remaining]),
     next: sim.nextScheduledLaunch(),
     report: sim.report(),
@@ -373,6 +373,7 @@ function afresh(store: Store, inputs: readonly Input[], step: number): { sim: Si
     if (input.step > step) break;
     goTo(input.step);
     if (input.type === 'mode') sim.setDefenceMode(input.id, input.mode);
+    else if (input.type === 'fan') sim.switchFan(input.id, input.fan);
     else sim.setPriority(input.threatId, input.on);
   }
   goTo(step);
@@ -381,49 +382,84 @@ function afresh(store: Store, inputs: readonly Input[], step: number): { sim: Si
 
 type Input = { step: number } & (
   | { type: 'mode'; id: string; mode: DefenceMode }
+  | { type: 'fan'; id: string; fan: FanNumber }
   | { type: 'priority'; threatId: number; on: boolean }
 );
+
+/** Ballistic missiles from all sides at two sites and at the batteries that stop them, so that batteries are lost. */
+async function barrage() {
+  const h = harness({ now: () => 0 });
+  const sites = [h.store.place('site', 'city', HOME)!, h.store.place('site', 'airfield', at(6))!];
+  const batteries = (['longRange', 'highAltitude', 'longRange', 'highAltitude', 'mediumRange'] as const).map(
+    (kind, i) => h.store.place('defence', kind, at(3 + i, i * 72))!,
+  );
+  [...sites, ...batteries].forEach((target, i) => {
+    const red = h.store.place('launcher', 'ballistic', at(200 + 20 * i, i * 100))!;
+    h.store.updateOrder(red, h.store.addOrder(red, target)!, { count: 5, interval: 25, startTime: 10 * i });
+  });
+  expect(await h.store.startRun()).toBe(true);
+  return h;
+}
+
+/** Plays, seeks and gives orders at random, comparing with `afresh` as it goes. */
+function playAtRandom(store: Store, seed: number, turns: number): void {
+  const rng = mulberry32(seed);
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(rng() * list.length)]!;
+  let inputs: Input[] = [];
+  let reached = 0;
+  const order = (): void => {
+    const step = stepOf(store);
+    const sim = simOf(store);
+    const what = rng();
+    const fans = sim.defences.filter((d) => d.alive && d.fan !== null);
+    let input: Input;
+    if (what < 0.4) {
+      const d = pick(sim.defences);
+      input = { step, type: 'mode', id: d.id, mode: d.mode === 'auto' ? 'hold' : 'auto' };
+      store.setDefenceMode(d.id, input.mode);
+    } else if (what < 0.7 && fans.length > 0) {
+      const d = pick(fans);
+      input = { step, type: 'fan', id: d.id, fan: d.fan === 1 ? 2 : 1 };
+      store.setFan(d.id, input.fan);
+    } else if (sim.threats.length > 0) {
+      const t = pick(sim.threats);
+      input = { step, type: 'priority', threatId: t.id, on: !t.priority };
+      store.setPriority(t.id, input.on);
+    } else return;
+    inputs = [...inputs.filter((i) => i.step <= step), input];
+    reached = step * STEP;
+  };
+  for (let turn = 0; turn < turns; turn++) {
+    const what = rng();
+    if (what < 0.25) store.advance(rng() < 0.7 ? rng() * 30 : rng() * 300);
+    else if (what < 0.35) {
+      store.setTimeScale(pick([1, 4, 16, 60, 240] as const));
+      store.tick(rng() * 0.3);
+    } else if (what < 0.5) store.seek(rng() * reached * 1.1);
+    // Where a keyframe is, which was taken before any order given on that step.
+    else if (what < 0.58) store.seek(Math.round((rng() * reached) / 5) * 5);
+    else if (what < 0.68) store.rewind(rng() * 40);
+    // Up to three orders in the same step.
+    else if (store.phase.value === 'run') for (let n = 1 + Math.floor(rng() * 3); n > 0; n--) order();
+    reached = Math.max(reached, simOf(store).time);
+    expect(store.reached.value).toBeCloseTo(reached, 9);
+    if (turn % 4 === 3) {
+      const want = afresh(store, inputs, stepOf(store));
+      expect(look(simOf(store))).toEqual(look(want.sim));
+      expect(store.events.value).toEqual(want.events.slice(-EVENT_LIMIT));
+    }
+  }
+}
 
 describe('any mix of playing, seeking and inputs', () => {
   it.each([1, 2, 3, 4, 5, 6])('matches the run made afresh (seed %d)', async (seed) => {
     const { store } = await battle({ now: () => 0 }, seed % 2 === 0 ? 'medium' : 'easy');
-    const rng = mulberry32(seed);
-    const pick = <T>(list: readonly T[]): T => list[Math.floor(rng() * list.length)]!;
-    let inputs: Input[] = [];
-    let reached = 0;
-    for (let turn = 0; turn < 120; turn++) {
-      const what = rng();
-      if (what < 0.25) store.advance(rng() < 0.7 ? rng() * 30 : rng() * 300);
-      else if (what < 0.4) {
-        store.setTimeScale(pick([1, 4, 16, 60, 240] as const));
-        store.tick(rng() * 0.3);
-      } else if (what < 0.65) store.seek(rng() * reached * 1.1);
-      else if (what < 0.75) store.rewind(rng() * 40);
-      else if (what < 0.9) {
-        const d = pick(simOf(store).defences);
-        const to: DefenceMode = d.mode === 'auto' ? 'hold' : 'auto';
-        const step = stepOf(store);
-        if (store.phase.value === 'run') {
-          store.setDefenceMode(d.id, to);
-          inputs = [...inputs.filter((i) => i.step <= step), { step, type: 'mode', id: d.id, mode: to }];
-          reached = step * STEP;
-        }
-      } else if (simOf(store).threats.length > 0 && store.phase.value === 'run') {
-        const t = pick(simOf(store).threats);
-        const step = stepOf(store);
-        const on = !t.priority;
-        store.setPriority(t.id, on);
-        inputs = [...inputs.filter((i) => i.step <= step), { step, type: 'priority', threatId: t.id, on }];
-        reached = step * STEP;
-      }
-      reached = Math.max(reached, simOf(store).time);
-      expect(store.reached.value).toBeCloseTo(reached, 9);
-      if (turn % 4 === 3) {
-        const want = afresh(store, inputs, stepOf(store));
-        expect(look(simOf(store))).toEqual(look(want.sim));
-        expect(store.events.value).toEqual(want.events.slice(-EVENT_LIMIT));
-      }
-    }
+    playAtRandom(store, seed, 120);
+  }, 120_000);
+
+  it.each([1, 2, 3])('matches it with fans changed at any moment, also of batteries that are lost (seed %d)', async (seed) => {
+    const { store } = await barrage();
+    playAtRandom(store, seed, 160);
   }, 120_000);
 });
 

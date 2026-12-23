@@ -9,7 +9,7 @@ export const SENSE_EVERY_STEPS = 10;
 export const TRACK_LOST_STEPS = 60;
 /** Batteries and guns look for targets this often (0.25 s). */
 export const FIRE_EVERY_STEPS = 5;
-/** Batteries whose chances to hit differ by less than this count as equally good: the nearer one takes the threat. */
+/** Batteries whose chances to hit differ by no more than this count as equally good: the nearer one takes the threat. */
 export const SAME_CHANCE = 0.15;
 
 export const SENSOR_MAST_M = 20;

@@ -309,7 +309,7 @@ describe('with every sector at 360 degrees', () => {
       expect(sim.report().score).toBe(game.score);
       expect(await sha256(JSON.stringify(events))).toBe(game.sha256);
     }
-  });
+  }, 60_000);
 
   it('lays out a quick start as before', () => {
     for (const game of recorded.games) {

@@ -43,8 +43,7 @@ function spend(world: World, d: Defence, weapon: WeaponBase): void {
 }
 
 function fireGun(world: World, d: Defence, weapon: GunSpec): void {
-  const inReach = world.threats.filter((t) => t.alive && t.seen && canReach(world, d, weapon, t));
-  const threat = inReach.sort((a, b) => moreUrgent(a, b))[0];
+  const threat = world.threats.filter((t) => t.alive && t.seen && canReach(world, d, weapon, t)).sort(moreUrgent)[0];
   if (!threat) return;
   spend(world, d, weapon);
   world.tally.gun.bursts++;

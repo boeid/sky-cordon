@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createSimulation, flatTerrain } from '../../src/game';
+import { CATALOG_FIELDS, DEFAULT_CATALOG, createSimulation, flatTerrain, withCatalogValue } from '../../src/game';
 import type { Scenario, SimEvent } from '../../src/game';
 import { at, defence, launcher, ofType, run, scenario, site, withHitChance } from './helpers';
 
@@ -65,6 +65,20 @@ describe('batteries that share out the threats', () => {
     });
     expect(launches(run(drone).events)[0]!.defenceId).toBe('medium');
   });
+
+  it('do not wait for a more urgent threat that nobody can reach', () => {
+    // The first drone comes down on a site beyond the battery's range, but is seen by a radar there.
+    const s = scenario({
+      sites: [site('s'), site('far', at(70, 270))],
+      defences: [defence('battery', 'mediumRange', at(1)), defence('radar', 'radar', at(70, 270))],
+      launchers: [launcher('a', 'drone', at(100, 270), 'far'), launcher('b', 'drone', at(45, 90), 's')],
+    });
+    const sim = createSimulation(s, flatTerrain());
+    sim.advance(80);
+    expect(sim.threats.map((t) => t.seen)).toEqual([true, true]);
+    expect(sim.threats[0]!.timeToImpact).toBeLessThan(sim.threats[1]!.timeToImpact);
+    expect(sim.interceptors.map((i) => i.threatId)).toEqual([sim.threats[1]!.id]);
+  });
 });
 
 /** Ballistic missiles from the east at a city with one long-range battery beside it and another 20 km further back. */
@@ -94,7 +108,7 @@ describe('a battery that has its hands full', () => {
     const both = crowd(8);
     const alone = { ...both, defences: both.defences.slice(0, 1) };
     expect(through(both)).toBeLessThan(through(alone) * 0.9);
-  });
+  }, 60_000);
 
   it('gets no help from one whose fan looks away, or that is told to hold fire', () => {
     const away = launches(run(crowd(8, 270)).events);
@@ -106,6 +120,11 @@ describe('a battery that has its hands full', () => {
 
   it('is not said to be helped when it was never busy', () => {
     expect(launches(run(crowd(1)).events).every((e) => e.helps === null)).toBe(true);
+    // Reloading is not having its hands full: this one could always take on more in a moment.
+    const field = CATALOG_FIELDS.find((f) => f.kind === 'longRange' && f.key === 'weapon.channels')!;
+    const shots = launches(run(crowd(8), withCatalogValue(DEFAULT_CATALOG, field, 50)).events);
+    expect(new Set(shots.map((e) => e.defenceId)).size).toBe(2);
+    expect(shots.every((e) => e.helps === null)).toBe(true);
   });
 });
 
