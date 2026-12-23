@@ -10,12 +10,11 @@ import {
   putValue,
   toDisplayValue,
 } from './catalogFields';
+import { CATALOG_VERSION, SPEED_UNIT, VERSION_KEY, heldVersions, upgradeCatalog } from './catalogVersions';
 import type { Catalog, CatalogField } from './types';
 
 const NAME_LENGTH = 24;
 const MAX_PROBLEMS = 100;
-/** Says which unit the speeds of a catalogue written as text are in. Without it they are m/s, as stored. */
-const SPEED_UNIT = 'speedUnit';
 
 type Plain = Record<string, unknown>;
 
@@ -79,6 +78,14 @@ function readNumber(input: unknown, field: CatalogField, catalog: Catalog, unit:
   putValue(catalog, field, fitted);
 }
 
+/** The input without the note of its version, which is not a number or name of the catalogue. */
+function withoutVersion(data: unknown): unknown {
+  if (!isPlain(data) || !Object.hasOwn(data, VERSION_KEY)) return data;
+  const rest = { ...data };
+  delete rest[VERSION_KEY];
+  return rest;
+}
+
 /** The unit the input's speeds are in, `''` for one that cannot be read, and the input without the note of it. */
 function speedUnit(data: unknown, notes: Notes): { unit: string; rest: unknown } {
   if (!isPlain(data) || !Object.hasOwn(data, SPEED_UNIT)) return { unit: 'm/s', rest: data };
@@ -132,7 +139,8 @@ export function sanitizeCatalog(input: unknown): { catalog: Catalog; problems: s
     const parsed = parse(input, notes);
     if (parsed === null) notes.add('The catalogue is not an object; defaults used');
     else {
-      const { unit, rest } = speedUnit(parsed, notes);
+      // Without a unit the speeds are m/s, as stored.
+      const { unit, rest } = speedUnit(withoutVersion(parsed), notes);
       noteUnknown(rest, DEFAULT_CATALOG, '', notes);
       for (const field of CATALOG_FIELDS) readNumber(rest, field, catalog, unit, notes);
       readNames(rest, catalog, notes);
@@ -146,13 +154,29 @@ export function sanitizeCatalog(input: unknown): { catalog: Catalog; problems: s
 }
 
 /**
+ * `sanitizeCatalog` for a catalogue that was kept, saved or pasted: one from an older version
+ * also gets today's defaults wherever the player changed nothing, and `older` says it was one.
+ */
+export function readCatalog(input: unknown): { catalog: Catalog; problems: string[]; older: boolean } {
+  const result = sanitizeCatalog(input);
+  let held: number[] = [];
+  try {
+    held = heldVersions(typeof input === 'string' ? JSON.parse(input) : input, result.catalog);
+  } catch {
+    // Damaged input stays as `sanitizeCatalog` read it.
+  }
+  upgradeCatalog(result.catalog, held);
+  return { ...result, older: held.length > 0 };
+}
+
+/**
  * The catalogue as text for the player to copy, with its speeds in whole km/h and
- * a note saying so. `sanitizeCatalog` reads it back.
+ * a note saying so. `readCatalog` reads it back.
  */
 export function catalogText(catalog: Catalog): string {
   const shown = cloneCatalog(catalog);
   for (const field of CATALOG_FIELDS) {
     if (field.factor !== undefined) putValue(shown, field, toDisplayValue(field, getCatalogValue(catalog, field)));
   }
-  return JSON.stringify({ [SPEED_UNIT]: 'km/h', ...shown }, null, 2);
+  return JSON.stringify({ [VERSION_KEY]: CATALOG_VERSION, [SPEED_UNIT]: 'km/h', ...shown }, null, 2);
 }

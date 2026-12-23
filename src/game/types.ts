@@ -63,7 +63,7 @@ export interface Scenario {
   sites: ScenarioSite[];
   defences: ScenarioDefence[];
   launchers: ScenarioLauncher[];
-  /** The numbers this scenario was made with. Pass it through `sanitizeCatalog` when loading untrusted data. */
+  /** The numbers this scenario was made with. Pass it through `readCatalog` when loading untrusted data. */
   catalog?: Catalog;
 }
 

@@ -54,7 +54,9 @@ or, for the version that ships: `npm run build`, then `npm run preview` (http://
   | High | Up to 3, smoother edges | One step finer | Up to nine times the pixels of Low, the most map pictures, data and memory |
 
 Unit numbers, settings and saved scenarios are kept in the browser's localStorage, or in memory
-when that is not available. The scenario on screen is not saved unless you save it.
+when that is not available. The scenario on screen is not saved unless you save it. After an update,
+every unit number and name you never changed takes its new default; what you changed stays. So a
+default changed in `src/game/catalog.ts` needs its old value in `src/game/catalogVersions.ts`.
 
 ## URL parameters
 

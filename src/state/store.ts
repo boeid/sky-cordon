@@ -12,8 +12,10 @@ import {
   generateAttack as makeAttack,
   normalDegrees,
   quickStart as makeQuickStart,
+  readCatalog,
   sanitizeCatalog,
   sectorOf,
+  stampCatalog,
   validateScenario,
   withCatalogValue,
 } from '../game';
@@ -164,8 +166,16 @@ export function createStore(deps: StoreDeps): Store {
     }
   };
 
+  // Untouched defaults are not stored, so that a newer version of the app can bring new numbers.
+  const defaultText = JSON.stringify(DEFAULT_CATALOG);
+  const storeCatalog = (value: Catalog): boolean =>
+    write(STORAGE_KEYS.catalog, JSON.stringify(value) === defaultText ? null : JSON.stringify(stampCatalog(value)));
+
   const storedCatalog = read(STORAGE_KEYS.catalog);
-  const firstCatalog = storedCatalog === null ? DEFAULT_CATALOG : sanitizeCatalog(storedCatalog).catalog;
+  const kept = storedCatalog === null ? null : readCatalog(storedCatalog);
+  // One from an older version is written again, with only the player's own left different.
+  if (kept?.older) storeCatalog(kept.catalog);
+  const firstCatalog = kept?.catalog ?? DEFAULT_CATALOG;
 
   const readNames = (): string[] => {
     const list = parseJson(read(STORAGE_KEYS.saves));
@@ -202,9 +212,7 @@ export function createStore(deps: StoreDeps): Store {
     notice.value = { text, seq: ++noticeSeq };
   }
 
-  // Persist edits, however they are made. Untouched defaults are not stored, so
-  // that a newer version of the app can bring new numbers.
-  const defaultText = JSON.stringify(DEFAULT_CATALOG);
+  // Persist edits, however they are made.
   const persist = <T>(source: { subscribe(fn: (value: T) => void): () => void; peek(): T }, save: (v: T) => boolean) => {
     let last = source.peek();
     source.subscribe((value) => {
@@ -213,10 +221,7 @@ export function createStore(deps: StoreDeps): Store {
       if (!save(value)) notify('Could not save on this device');
     });
   };
-  persist(catalog, (value) => {
-    const text = JSON.stringify(value);
-    return write(STORAGE_KEYS.catalog, text === defaultText ? null : text);
-  });
+  persist(catalog, storeCatalog);
   persist(settings, (value) => write(STORAGE_KEYS.settings, JSON.stringify(value)));
 
   // ---------------------------------------------------------- shared helpers
@@ -878,7 +883,7 @@ export function createStore(deps: StoreDeps): Store {
     if (!isPlain(data) || !Object.values(TABLES).some((table) => isPlain(data[table]))) {
       return ['This is not a unit catalogue; nothing was changed'];
     }
-    const result = sanitizeCatalog(data);
+    const result = readCatalog(data);
     catalog.value = result.catalog;
     return result.problems;
   }
@@ -902,7 +907,8 @@ export function createStore(deps: StoreDeps): Store {
       return false;
     }
     const next: Scenario = { ...scenario.peek(), name: clean };
-    const stored = write(STORAGE_KEYS.savePrefix + clean, JSON.stringify({ ...next, catalog: catalog.peek() }));
+    const saved = { ...next, catalog: stampCatalog(catalog.peek()) };
+    const stored = write(STORAGE_KEYS.savePrefix + clean, JSON.stringify(saved));
     if (!stored || !storeNames(names.includes(clean) ? names : [...names, clean])) {
       notify('Could not save on this device');
       return false;
@@ -919,7 +925,7 @@ export function createStore(deps: StoreDeps): Store {
       notify('That saved scenario cannot be read');
       return false;
     }
-    const embedded = isPlain(data) && isPlain(data['catalog']) ? sanitizeCatalog(data['catalog']).catalog : null;
+    const embedded = isPlain(data) && isPlain(data['catalog']) ? readCatalog(data['catalog']).catalog : null;
     const changed = embedded !== null && JSON.stringify(embedded) !== JSON.stringify(catalog.peek());
     batch(() => {
       endRun();
