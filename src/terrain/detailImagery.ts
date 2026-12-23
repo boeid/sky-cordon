@@ -147,6 +147,7 @@ export class DetailSwitch {
   /** The cancellers of the pictures being waited for. */
   private readonly waiting = new Set<() => void>();
   private cancelSilence: (() => void) | null = null;
+  private away = false;
   /** Answers to probes of an earlier round are ignored. */
   private round = 0;
   private reloads = 0;
@@ -187,6 +188,21 @@ export class DetailSwitch {
     this.retryMs = FIRST_RETRY_MS;
     this.tryNow();
     this.report();
+  }
+
+  /**
+   * The app left the screen or came back to it. Away from it a phone may hold up answers and
+   * timers, which is no silence; back on it the player should not have to wait for the next retry.
+   */
+  screenChanged(visible: boolean): void {
+    this.away = !visible;
+    if (!visible) this.stopAwaiting();
+    else if (this.fetching) this.answered();
+    else if (this.wanted && !this.probing) {
+      this.cancelRetry?.();
+      this.cancelRetry = null;
+      this.tryNow();
+    }
   }
 
   /**
@@ -236,6 +252,7 @@ export class DetailSwitch {
    */
   private awaitAnswer(): void {
     this.stopAwaiting();
+    if (this.away) return;
     this.cancelSilence = this.deps.schedule(() => {
       this.cancelSilence = null;
       this.giveUp();

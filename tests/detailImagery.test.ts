@@ -372,6 +372,44 @@ describe('detail switch', () => {
     expect(h.control.mayFetch).toBe(true);
   });
 
+  it('does not count the time the app is off the screen, and starts anew when it is back', async () => {
+    const h = harness();
+    h.control.setWanted(true);
+    await h.answer(true);
+    let cancelled = 0;
+    h.control.tileAsked(() => cancelled++);
+    h.wait(SILENCE_MS - 1);
+    h.control.screenChanged(false);
+    // Asked for just before the page was put to sleep.
+    h.control.tileAsked(() => cancelled++);
+    h.wait(10 * SILENCE_MS);
+    expect([h.control.mayFetch, cancelled, h.waits()]).toEqual([true, 0, []]);
+    h.control.screenChanged(true);
+    h.wait(SILENCE_MS - 1);
+    expect(h.control.mayFetch).toBe(true);
+    h.wait(1);
+    expect([h.control.mayFetch, cancelled]).toEqual([false, 2]);
+  });
+
+  it('tries an absent service at once when the app is back on the screen', async () => {
+    const h = harness();
+    h.control.screenChanged(true);
+    expect(h.probes).toHaveLength(0);
+    h.control.setWanted(true);
+    await h.answer(false);
+    h.wait(QUICK_RETRY_MS);
+    await h.answer(false);
+    expect([h.probes.length, h.waits()]).toEqual([2, [FIRST_RETRY_MS]]);
+    h.control.screenChanged(false);
+    h.control.screenChanged(true);
+    expect([h.probes.length, h.waits()]).toEqual([3, []]);
+    // Not twice when it is asked already.
+    h.control.screenChanged(true);
+    expect(h.probes).toHaveLength(3);
+    await h.answer(true);
+    expect(h.control.mayFetch).toBe(true);
+  });
+
   it('cancels what is open when it stops for another reason', async () => {
     const h = harness();
     h.control.setWanted(true);

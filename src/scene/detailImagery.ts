@@ -267,6 +267,7 @@ export function createDetailImagery(viewer: Viewer, onUseChanged: (inUse: boolea
   const networkChanged = (): void => control.networkChanged();
   window.addEventListener('online', networkChanged);
   window.addEventListener('offline', networkChanged);
+  document.addEventListener('visibilitychange', () => control.screenChanged(!document.hidden));
 
   return {
     setWanted: (wanted) => control.setWanted(wanted),
