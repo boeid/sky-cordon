@@ -9,8 +9,12 @@ export const SENSE_EVERY_STEPS = 10;
 export const TRACK_LOST_STEPS = 60;
 /** Batteries and guns look for targets this often (0.25 s). */
 export const FIRE_EVERY_STEPS = 5;
+/** Batteries whose chances to hit differ by less than this count as equally good: the nearer one takes the threat. */
+export const SAME_CHANCE = 0.15;
 
 export const SENSOR_MAST_M = 20;
+/** Changing from one radar fan to the other takes this long, unless the player edits it. */
+export const FAN_SWITCH_S = 10;
 export const LOS_SAMPLE_SPACING_M = 400;
 export const LOS_MIN_SAMPLES = 8;
 export const LOS_MAX_SAMPLES = 192;

@@ -63,6 +63,7 @@ const SENSOR: readonly FieldShape[] = [
   f('mastM', 'Sensor mast height', 'm', 0, 1000, 1),
   distanceKm('sensorKm', 'Sensor range'),
   f('sectorDeg', 'Sensor sector', 'deg', 10, 360, 1),
+  f('fanSwitchS', 'Fan switch time', 's', 0, 600, 1),
   f('cost', 'Cost', 'points', 0, 1000, 1),
 ];
 

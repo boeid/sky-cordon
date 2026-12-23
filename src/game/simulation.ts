@@ -5,7 +5,7 @@ import { resolveThreats } from './damage';
 import { moveInterceptors } from './interceptors';
 import { makeReport } from './report';
 import { STEPS_PER_SECOND } from './rules';
-import { senseThreats } from './seeing';
+import { senseThreats, switchFan } from './seeing';
 import { createWorld } from './setup';
 import { restoreState, saveState } from './snapshot';
 import type { SavedState } from './snapshot';
@@ -93,6 +93,10 @@ export function createSimulation(scenario: Scenario, terrain: HeightField, catal
 
     setDefenceMode(id, mode) {
       for (const d of world.defences) if (d.id === id) d.mode = mode;
+    },
+
+    switchFan(id, fan) {
+      for (const d of world.defences) if (d.id === id) switchFan(world, d, fan);
     },
 
     setPriority(threatId, on) {

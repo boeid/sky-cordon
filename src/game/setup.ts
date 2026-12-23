@@ -3,9 +3,10 @@ import { findTarget, orderProblem, waypointsFor } from './orders';
 import { mulberry32 } from './rng';
 import { STEPS_PER_SECOND } from './rules';
 import { makeFan, sectorOf } from './sector';
+import type { Fan } from './sector';
 import { onSurface } from './terrain';
 import type { HeightField } from './terrain';
-import type { Catalog, Scenario, StrikeOrder, ThreatKind, ThreatTally } from './types';
+import type { Catalog, FanNumber, Scenario, StrikeOrder, ThreatKind, ThreatTally } from './types';
 import type { Defence, Launcher, OrderRun, Site, Tally, World } from './world';
 
 function makeSites(scenario: Scenario, terrain: HeightField, catalog: Catalog): Site[] {
@@ -21,6 +22,9 @@ function makeDefences(scenario: Scenario, world: Pick<World, 'catalog' | 'terrai
   return scenario.defences.map((d) => {
     const spec = world.catalog.defences[d.kind];
     const pos = onSurface(world.terrain, d.pos);
+    const fanAt = (fan: FanNumber): Fan | null => makeFan(pos, sectorOf(spec, d, fan));
+    const first = fanAt(1);
+    const second = fanAt(2);
     return {
       id: d.id,
       kind: d.kind,
@@ -34,9 +38,15 @@ function makeDefences(scenario: Scenario, world: Pick<World, 'catalog' | 'terrai
       get reload(): number {
         return Math.max(0, this.readyStep - clock()) / STEPS_PER_SECOND;
       },
+      fan: first ? (d.fan ?? 1) : null,
+      get switching(): number {
+        return Math.max(0, this.fanReadyStep - clock()) / STEPS_PER_SECOND;
+      },
       spec,
       mast: toVec(pos.lon, pos.lat, pos.h + spec.mastM),
-      fan: makeFan(pos, sectorOf(spec, d)),
+      fans: first && second ? [first, second] : null,
+      fanReadyStep: 0,
+      lastSwitch: null,
     };
   });
 }

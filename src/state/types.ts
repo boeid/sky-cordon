@@ -6,6 +6,7 @@ import type {
   DefenceKind,
   DefenceMode,
   Difficulty,
+  FanNumber,
   HeightField,
   LonLat,
   Report,
@@ -125,10 +126,17 @@ export interface Store {
   place(group: UnitGroup, kind: UnitKind, pos: LonLat): string | null;
   moveUnit(id: string, pos: LonLat): boolean;
   /**
-   * Turns a defence's sensor to the compass bearing `facingDeg` (brought into 0..360).
-   * Only while planning (otherwise a notice). Redraws the unit's coverage if it is shown.
+   * Points a defence's fan at the compass bearing `facingDeg` (brought into 0..360): the fan
+   * that is chosen, see `setFan`. The other one stays as it is. Only while planning
+   * (otherwise a notice). Redraws the unit's coverage if it is shown.
    */
   setFacing(id: string, facingDeg: number): boolean;
+  /**
+   * Chooses the fan a defence looks with. While planning at once: it is the one `setFacing`
+   * points and the one that is on when the run starts. During a run it starts the switch,
+   * which takes the catalogue's `fanSwitchS`. Does nothing for a unit that sees all round.
+   */
+  setFan(id: string, fan: FanNumber): void;
   /** Also removes the orders that target it. */
   removeUnit(id: string): boolean;
   /** While planning it edits the scenario; during a run it changes the run only. */
@@ -162,7 +170,7 @@ export interface Store {
    * skip. `onEvents` listeners are not told of anything passed over silently; playing on
    * from there tells them again. `jumped` only goes up when the clock really moved.
    *
-   * `setDefenceMode` and `setPriority` given during a run are remembered and repeated when
+   * `setDefenceMode`, `setFan` and `setPriority` given during a run are remembered and repeated when
    * their time is played again. A new one (that changes something) forgets those later than
    * now and sets `reached` to now.
    */

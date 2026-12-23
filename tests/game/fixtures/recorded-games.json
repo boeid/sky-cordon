@@ -1,12 +1,12 @@
 {
- "note": "Recorded from the source as it was before sensors got fans: two quick-start games on rolling ground, and a SHA-256 of JSON.stringify of all their events.",
+ "note": "Two quick-start games on rolling ground, with sensors that see all round, and a SHA-256 of JSON.stringify of all their events. Recorded with the rules of 0.3.0.",
  "games": [
   {
    "difficulty": "medium",
    "seed": 3,
-   "events": 613,
-   "score": 73,
-   "sha256": "621dacbd43e0d1324fc703d7e12b876cc1d9ce28e07c42b1b162bf6ce40e74be",
+   "events": 630,
+   "score": 77,
+   "sha256": "2627bd64e64e7dba0c809ea651caac6f21a47d809641d44109442fb495d8df24",
    "scenario": {
     "version": 1,
     "name": "Quick start",
@@ -297,9 +297,9 @@
   {
    "difficulty": "hard",
    "seed": 11,
-   "events": 905,
-   "score": 64,
-   "sha256": "7f1f40ba83203f0864cfc497721db8147b201ae1a30359bf37da73530f152424",
+   "events": 941,
+   "score": 61,
+   "sha256": "c063d56bfdf2341a1b9fd12c23ca06d2eede4eb201d365f20da03a78bc7f7ba4",
    "scenario": {
     "version": 1,
     "name": "Quick start",

@@ -10,6 +10,7 @@ import type {
   DebrisState,
   DefenceSpec,
   DefenceState,
+  FanNumber,
   InterceptorState,
   LauncherSpec,
   LauncherState,
@@ -27,11 +28,21 @@ export type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 export type Site = Mutable<SiteState>;
 
+/** Which fan is on, and the step from which it is. */
+export interface FanChoice {
+  readonly fan: FanNumber;
+  readonly readyStep: number;
+}
+
 export interface Defence extends Mutable<DefenceState> {
   readonly spec: DefenceSpec;
   readonly mast: Vec3;
-  /** Where the sensor looks; null when it sees all round. Fixed for the whole run. */
-  readonly fan: Fan | null;
+  /** Where the sensor looks with fan 1 and with fan 2; null when it sees all round. Fixed for the whole run. */
+  readonly fans: readonly [Fan, Fan] | null;
+  /** The step from which the chosen fan is on. */
+  fanReadyStep: number;
+  /** The step of the last order to switch, and what a change of mind at that same step goes back to. */
+  lastSwitch: { readonly step: number; readonly before: FanChoice } | null;
   readyStep: number;
 }
 

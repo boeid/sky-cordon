@@ -37,16 +37,21 @@ export interface ScenarioSite {
   name?: string;
 }
 
+/** A sensor that does not see all round has two fans, and uses one at a time. */
+export type FanNumber = 1 | 2;
+
+/** The fans matter only when the kind's `sectorDeg` is under 360. */
 export interface ScenarioDefence {
   id: string;
   kind: DefenceKind;
   pos: LonLat;
   mode: DefenceMode;
-  /**
-   * Compass bearing of the middle of the sensor's fan, degrees (0 north, 90 east).
-   * Missing means 0. It matters only when the kind's `sectorDeg` is under 360.
-   */
+  /** Compass bearing of the middle of fan 1, degrees (0 north, 90 east). Missing means 0. */
   facingDeg?: number;
+  /** The same for fan 2. Missing means opposite to fan 1. */
+  facing2Deg?: number;
+  /** The fan that is on when a run starts. Missing means 1. */
+  fan?: FanNumber;
 }
 
 export interface ScenarioLauncher {
@@ -103,8 +108,10 @@ export interface DefenceSpec {
   readonly hp: number;
   readonly mastM: number;
   readonly sensorKm: number;
-  /** Width of the sensor's fan in degrees, 10 to 360; 360 sees all round. */
+  /** Width of each of the sensor's two fans in degrees, 10 to 360; 360 sees all round and has no fans. */
   readonly sectorDeg: number;
+  /** Seconds it takes to change from one fan to the other. */
+  readonly fanSwitchS: number;
   readonly cost: number;
   readonly weapon: MissileSpec | GunSpec | null;
 }
@@ -218,6 +225,10 @@ export interface DefenceState {
   /** Seconds until it can fire again. */
   readonly reload: number;
   readonly busyChannels: number;
+  /** The fan that is on or, during a switch, the one coming on; null when the sensor sees all round. */
+  readonly fan: FanNumber | null;
+  /** Seconds until that fan is on. Above 0 the unit's own sensor sees nothing and the unit does not fire. */
+  readonly switching: number;
 }
 
 export interface LauncherState {
@@ -256,7 +267,14 @@ export type SimEvent =
   | (At & { type: 'orderSkipped'; launcherId: string; orderId: string; targetId: string; kind: ThreatKind; reason: SkipReason })
   | (ThreatRef & { type: 'detected'; defenceId: string })
   | (ThreatRef & { type: 'trackLost' })
-  | (ThreatRef & { type: 'interceptorLaunched'; interceptorId: number; defenceId: string; defenceKind: DefenceKind })
+  /** `helps` is the better placed battery that has its hands full and that this one stands in for. */
+  | (ThreatRef & {
+      type: 'interceptorLaunched';
+      interceptorId: number;
+      defenceId: string;
+      defenceKind: DefenceKind;
+      helps: string | null;
+    })
   | (ThreatRef & { type: 'intercept'; by: 'interceptor' | 'gun'; defenceId: string; interceptorId: number | null })
   | (ThreatRef & { type: 'miss'; defenceId: string; interceptorId: number })
   /** `pos` is the threat aimed at, `from` is the gun (for tracers). */
@@ -319,6 +337,8 @@ export interface Simulation {
   advance(seconds: number): SimEvent[];
   nextScheduledLaunch(): number | null;
   setDefenceMode(id: string, mode: DefenceMode): void;
+  /** Starts the change to the other fan. A change of mind at the same moment costs nothing. */
+  switchFan(id: string, fan: FanNumber): void;
   setPriority(threatId: number, on: boolean): void;
   report(): Report;
   /** Everything about the run that can change, as it is now. Later steps do not change it. */

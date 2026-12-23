@@ -120,8 +120,11 @@ function readDefence(item: Plain, reading: Reading): ScenarioDefence | null {
   const id = kind && pos ? takeId(item['id'], reading) : null;
   if (!kind || !pos || id === null) return null;
   const unit: ScenarioDefence = { id, kind, pos, mode: item['mode'] === 'hold' ? 'hold' : 'auto' };
-  const facing = item['facingDeg'];
-  if (typeof facing === 'number' && Number.isFinite(facing)) unit.facingDeg = normalDegrees(facing);
+  for (const key of ['facingDeg', 'facing2Deg'] as const) {
+    const facing = item[key];
+    if (typeof facing === 'number' && Number.isFinite(facing)) unit[key] = normalDegrees(facing);
+  }
+  if (item['fan'] === 2) unit.fan = 2;
   return unit;
 }
 

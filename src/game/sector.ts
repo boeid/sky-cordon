@@ -1,5 +1,5 @@
-/** The fan a sensor sees in: a width in degrees around the bearing the unit faces. */
-import type { DefenceSpec, LonLat, ScenarioDefence, Vec3 } from './types';
+/** The fans a sensor sees in: each a width in degrees around the bearing it is pointed at. */
+import type { DefenceSpec, FanNumber, LonLat, ScenarioDefence, Vec3 } from './types';
 
 const RAD = Math.PI / 180;
 const DEG = 180 / Math.PI;
@@ -23,13 +23,26 @@ export function normalDegrees(deg: number): number {
   return turned === 360 ? 0 : turned;
 }
 
-/** The fan of a defence of this kind, or null when the sensor sees all round. */
+/** Where a defence's two fans point, and which one is on when a run starts. */
+export type Facings = Pick<ScenarioDefence, 'facingDeg' | 'facing2Deg' | 'fan'>;
+
+/** The bearing one of the two fans points at, [0, 360). */
+export function facingOf(defence: Facings, fan: FanNumber): number {
+  const first = normalDegrees(defence.facingDeg ?? 0);
+  return fan === 1 ? first : normalDegrees(defence.facing2Deg ?? first + 180);
+}
+
+/**
+ * A fan of a defence of this kind, the one it starts a run with unless `fan` names
+ * the other; null when the sensor sees all round.
+ */
 export function sectorOf(
   spec: Pick<DefenceSpec, 'sectorDeg'>,
-  defence: Pick<ScenarioDefence, 'facingDeg'>,
+  defence: Facings,
+  fan: FanNumber = defence.fan ?? 1,
 ): Sector | null {
   if (!(spec.sectorDeg < 360)) return null;
-  return { facingDeg: normalDegrees(defence.facingDeg ?? 0), sectorDeg: spec.sectorDeg };
+  return { facingDeg: facingOf(defence, fan), sectorDeg: spec.sectorDeg };
 }
 
 /** True when the bearing is within half the width of the facing; the edges are inside. */

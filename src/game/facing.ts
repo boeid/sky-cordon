@@ -1,7 +1,7 @@
-/** Where a fan sensor is pointed when the player has not said. */
+/** Where the fans of a sensor are pointed when the player has not said. */
 import { bearing, fromVec, groundDistance, normalize, toVec } from './geo';
-import { normalDegrees, sectorOf } from './sector';
-import type { Catalog, LonLat, Scenario, ScenarioDefence } from './types';
+import { bearingInSector, normalDegrees, sectorOf } from './sector';
+import type { Catalog, DefenceSpec, LonLat, Scenario, ScenarioDefence } from './types';
 
 /** A middle nearer than this is where the unit stands: there is no bearing to it. */
 const HERE_M = 1;
@@ -36,7 +36,7 @@ function bearingTo(from: LonLat, to: LonLat | null): number | null {
 }
 
 /**
- * The facing of a fan defence newly put at `pos`: towards the middle of the Red
+ * The first facing of a fan defence newly put at `pos`: towards the middle of the Red
  * launchers, else straight away from the middle of the Blue sites, else north.
  */
 export function defaultFacing(pos: LonLat, scenario: Pick<Scenario, 'sites' | 'launchers'>): number {
@@ -46,19 +46,53 @@ export function defaultFacing(pos: LonLat, scenario: Pick<Scenario, 'sites' | 'l
   return towardsBlue === null ? 0 : normalDegrees(towardsBlue + 180);
 }
 
+interface Direction {
+  readonly bearingDeg: number;
+  readonly rounds: number;
+}
+
+/** Where the rounds come from, seen from `pos`: of the kinds the unit can hit, or of all kinds when it can hit none sent. */
+function attackSeenFrom(pos: LonLat, scenario: Scenario, spec: DefenceSpec): Direction[] {
+  const all = scenario.launchers.flatMap((l) => {
+    const bearingDeg = bearingTo(pos, l.pos);
+    const rounds = l.orders.reduce((sum, o) => sum + o.count, 0);
+    return bearingDeg === null || !(rounds > 0) ? [] : [{ kind: l.kind, bearingDeg, rounds }];
+  });
+  const hits = all.filter((d) => (spec.weapon?.hitChance[d.kind] ?? 0) > 0);
+  return hits.length > 0 ? hits : all;
+}
+
+/** The facing whose fan takes in the most rounds, in the middle of what it takes in; null when there are none. */
+function bestFacing(directions: readonly Direction[], sectorDeg: number): number | null {
+  let best: { rounds: number; facingDeg: number } | null = null;
+  // Some best fan has a launcher on its left edge, so trying each of them there is enough.
+  for (const edge of directions) {
+    let rounds = 0;
+    let width = 0;
+    for (const d of directions) {
+      const off = normalDegrees(d.bearingDeg - edge.bearingDeg);
+      if (off > sectorDeg) continue;
+      rounds += d.rounds;
+      width = Math.max(width, off);
+    }
+    if (!best || rounds > best.rounds) best = { rounds, facingDeg: normalDegrees(edge.bearingDeg + width / 2) };
+  }
+  return best ? best.facingDeg : null;
+}
+
 /**
- * The scenario with every fan defence turned to the middle of the attack, each
- * launcher counting as many times as it has rounds to send.
+ * The scenario with the fans of every fan defence laid out for the attack: fan 1 where it
+ * takes in the most rounds the unit can hit, fan 2 where it takes in the most of the rest,
+ * else opposite. For a ready-made defence only: fans never turn by themselves.
  */
 export function faceAttack(scenario: Scenario, catalog: Catalog): Scenario {
-  const rounds = scenario.launchers.map((l) => ({
-    pos: l.pos,
-    weight: l.orders.reduce((sum, o) => sum + o.count, 0),
-  }));
-  const middle = middleOf(rounds);
-  const turn = (d: ScenarioDefence): ScenarioDefence =>
-    sectorOf(catalog.defences[d.kind], d)
-      ? { ...d, facingDeg: bearingTo(d.pos, middle) ?? defaultFacing(d.pos, scenario) }
-      : d;
+  const turn = (d: ScenarioDefence): ScenarioDefence => {
+    const spec = catalog.defences[d.kind];
+    if (!sectorOf(spec, d)) return d;
+    const attack = attackSeenFrom(d.pos, scenario, spec);
+    const facingDeg = bestFacing(attack, spec.sectorDeg) ?? defaultFacing(d.pos, scenario);
+    const rest = attack.filter((a) => !bearingInSector(a.bearingDeg, facingDeg, spec.sectorDeg));
+    return { ...d, facingDeg, facing2Deg: bestFacing(rest, spec.sectorDeg) ?? normalDegrees(facingDeg + 180) };
+  };
   return { ...scenario, defences: scenario.defences.map(turn) };
 }

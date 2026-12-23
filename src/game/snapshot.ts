@@ -9,8 +9,8 @@
  * good as they are.
  */
 import type { Flight } from './flight';
-import type { DefenceState, LauncherState, SiteState } from './types';
-import type { Fragment, Interceptor, Tally, Threat, World } from './world';
+import type { LauncherState, SiteState } from './types';
+import type { Defence, Fragment, Interceptor, Tally, Threat, World } from './world';
 
 /** Everything in the air. */
 interface Flying {
@@ -27,7 +27,10 @@ export interface SavedState extends Flying {
   rng: number;
   finished: boolean;
   sites: Pick<SiteState, 'hp' | 'alive'>[];
-  defences: (Pick<DefenceState, 'hp' | 'alive' | 'mode' | 'ammo' | 'busyChannels'> & { readyStep: number })[];
+  defences: Pick<
+    Defence,
+    'hp' | 'alive' | 'mode' | 'ammo' | 'busyChannels' | 'readyStep' | 'fan' | 'fanReadyStep' | 'lastSwitch'
+  >[];
   launchers: Pick<LauncherState, 'launched' | 'remaining'>[];
   orders: { launched: number; done: boolean }[];
   tally: Tally;
@@ -88,6 +91,9 @@ export function saveState(world: World, pending: number): SavedState {
       ammo: d.ammo,
       busyChannels: d.busyChannels,
       readyStep: d.readyStep,
+      fan: d.fan,
+      fanReadyStep: d.fanReadyStep,
+      lastSwitch: d.lastSwitch,
     })),
     launchers: world.launchers.map((l) => ({ launched: l.launched, remaining: l.remaining })),
     orders: world.orders.map((o) => ({ launched: o.launched, done: o.done })),

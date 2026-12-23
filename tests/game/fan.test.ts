@@ -27,7 +27,7 @@ import {
 } from '../../src/game';
 import type { Catalog, DefenceKind, HeightField, LonLat, Scenario, ScenarioDefence } from '../../src/game';
 import { inFan, makeFan } from '../../src/game/sector';
-import beforeFan from './fixtures/before-fan.json';
+import recorded from './fixtures/recorded-games.json';
 import { HOME, at, defence, launcher, ofType, run, scenario, site } from './helpers';
 
 async function sha256(text: string): Promise<string> {
@@ -167,19 +167,19 @@ describe('seeing with a fan', () => {
     expect(off(bearing(HOME, lost!.pos), 0)).toBeGreaterThan(45);
   });
 
-  it('lets a battery fire in any direction at a threat another sensor sees', () => {
-    const s = (radar: boolean): Scenario =>
-      scenario({
+  it('lets a battery shoot only into its fan, whoever sees the threat', () => {
+    const shots = (facingDeg: number): number => {
+      const s = scenario({
         sites: [site('s')],
-        // It looks west; the missile comes from the east.
-        defences: [facing(defence('d', 'longRange'), 270), ...(radar ? [defence('r', 'radar', at(2, 0))] : [])],
+        defences: [facing(defence('d', 'longRange'), facingDeg), defence('r', 'radar', at(2, 0))],
         launchers: [launcher('l', 'ballistic', at(300, 90), 's')],
       });
-    expect(ofType(run(s(false)).events, 'interceptorLaunched')).toEqual([]);
-    expect(ofType(run(s(false)).events, 'detected')).toEqual([]);
-    const shots = ofType(run(s(true)).events, 'interceptorLaunched');
-    expect(shots.length).toBeGreaterThan(0);
-    expect(shots.every((e) => e.defenceId === 'd')).toBe(true);
+      const { events } = run(s);
+      expect(ofType(events, 'detected')).toHaveLength(1);
+      return ofType(events, 'interceptorLaunched').length;
+    };
+    expect(shots(270)).toBe(0);
+    expect(shots(90)).toBeGreaterThan(0);
   });
 
   it('sees the same after a snapshot is restored', () => {
@@ -255,26 +255,23 @@ describe('where a fan points by itself', () => {
     expect(defaultFacing(HOME, scenario({ sites: [site('s')] }))).toBe(0);
   });
 
-  it('is what a quick start turns every fan to: the launchers weighted by their rounds', () => {
-    for (const [difficulty, seed] of [['easy', 1], ['medium', 3], ['hard', 11]] as const) {
+  it('is laid out for the attack in a quick start: fan 1 for most of the ballistic missiles, fan 2 for most of the rest', () => {
+    for (const [difficulty, seed] of [['medium', 3], ['hard', 11], ['hard', 12], ['hard', 13]] as const) {
       const made = quickStart({ lon: 10, lat: 46 }, difficulty, seed, flatTerrain(10));
-      let x = 0;
-      let y = 0;
-      let z = 0;
-      for (const l of made.launchers) {
-        const [a, b, c] = toVec(l.pos.lon, l.pos.lat, 0);
-        const rounds = l.orders.reduce((sum, o) => sum + o.count, 0);
-        x += a * rounds;
-        y += b * rounds;
-        z += c * rounds;
-      }
-      const middle = {
-        lon: (Math.atan2(y, x) * 180) / Math.PI,
-        lat: (Math.atan2(z, Math.hypot(x, y)) * 180) / Math.PI,
-      };
       const fans = made.defences.filter((d) => d.facingDeg !== undefined);
       expect(fans.map((d) => d.kind)).toEqual(['longRange', 'highAltitude']);
-      for (const d of fans) expect(off(d.facingDeg!, bearing(d.pos, middle))).toBeCloseTo(0, 6);
+      for (const d of fans) {
+        const all = made.launchers.filter((l) => l.kind === 'ballistic');
+        const taken = (from: typeof all, facingDeg: number) =>
+          from.filter((l) => bearingInSector(bearing(d.pos, l.pos), facingDeg, 120));
+        const most = (from: typeof all): number =>
+          Math.max(...Array.from({ length: 360 }, (_, deg) => taken(from, deg).length));
+        const first = taken(all, d.facingDeg!);
+        expect(first).toHaveLength(most(all));
+        const rest = all.filter((l) => !first.includes(l));
+        if (rest.length > 0) expect(taken(rest, d.facing2Deg!)).toHaveLength(most(rest));
+        else expect(off(d.facing2Deg!, d.facingDeg!)).toBeCloseTo(-180, 6);
+      }
     }
   });
 
@@ -299,11 +296,12 @@ describe('with every sector at 360 degrees', () => {
   }).catalog;
   const rolling: HeightField = { heightAt: (lon, lat) => 200 + 180 * Math.sin(lon * 40) * Math.cos(lat * 55) };
 
-  it.each(beforeFan.games)('plays the $difficulty game exactly as before there were fans', async (game) => {
-    const recorded = game.scenario as Scenario;
-    // A facing means nothing to a sensor that sees all round.
-    const turned = { ...recorded, defences: recorded.defences.map((d) => ({ ...d, facingDeg: 137 })) };
-    for (const s of [recorded, turned]) {
+  // Recorded with the rules of 0.3.0. When this fails, the rules have changed: record again only if that was meant.
+  it.each(recorded.games)('plays the $difficulty game as recorded', async (game) => {
+    const plain = game.scenario as Scenario;
+    // Fans mean nothing to a sensor that sees all round.
+    const turned = { ...plain, defences: plain.defences.map((d) => ({ ...d, facingDeg: 137, fan: 2 as const })) };
+    for (const s of [plain, turned]) {
       const sim = createSimulation(s, rolling, then);
       const events: unknown[] = [];
       while (!sim.finished && sim.time < 20_000) events.push(...sim.advance(10));
@@ -314,7 +312,7 @@ describe('with every sector at 360 degrees', () => {
   });
 
   it('lays out a quick start as before', () => {
-    for (const game of beforeFan.games) {
+    for (const game of recorded.games) {
       const made = quickStart({ lon: 10, lat: 46 }, game.difficulty as 'medium', game.seed, rolling, then);
       expect(made.sites).toEqual(game.scenario.sites);
       expect(made.defences).toEqual(game.scenario.defences);

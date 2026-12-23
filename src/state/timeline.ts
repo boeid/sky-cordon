@@ -16,7 +16,7 @@
  * never needs more memory than a shorter one.
  */
 import { DT } from '../game';
-import type { DefenceMode, SimEvent, SimSnapshot, Simulation } from '../game';
+import type { DefenceMode, FanNumber, SimEvent, SimSnapshot, Simulation } from '../game';
 
 export const STEPS_PER_S = Math.round(1 / DT);
 /** 5 simulated seconds between keyframes, until the bounds below double it. */
@@ -31,6 +31,7 @@ export function stepAt(time: number): number {
 
 export type PlayerInput =
   | { type: 'mode'; id: string; mode: DefenceMode }
+  | { type: 'fan'; id: string; fan: FanNumber }
   | { type: 'priority'; threatId: number; on: boolean };
 
 interface Keyframe {
@@ -177,11 +178,15 @@ export class Timeline {
 
   private apply(input: PlayerInput): void {
     if (input.type === 'mode') this.run.setDefenceMode(input.id, input.mode);
+    else if (input.type === 'fan') this.run.switchFan(input.id, input.fan);
     else this.run.setPriority(input.threatId, input.on);
   }
 
   private changes(input: PlayerInput): boolean {
     if (input.type === 'mode') return this.run.defences.some((d) => d.id === input.id && d.mode !== input.mode);
+    if (input.type === 'fan') {
+      return this.run.defences.some((d) => d.id === input.id && d.alive && d.fan !== null && d.fan !== input.fan);
+    }
     return this.run.threats.some((t) => t.id === input.threatId && t.priority !== input.on);
   }
 

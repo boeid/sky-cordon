@@ -220,7 +220,7 @@ describe('within this version', () => {
     const storage = new MemoryStorage();
     const { store } = harness({ storage });
     // All of 0.1.0's numbers, set by hand: nothing but the version tells it from one left behind.
-    const fields = CATALOG_FIELDS.filter((f) => f.key !== 'sectorDeg');
+    const fields = CATALOG_FIELDS.filter((f) => getCatalogValue(v1 as Catalog, f) !== undefined);
     for (const field of fields) store.setCatalogValue(field, getCatalogValue(v1 as Catalog, field));
     for (const field of fields) {
       expect(getCatalogValue(store.catalog.value, field)).toBe(getCatalogValue(v1 as Catalog, field));

@@ -1,10 +1,10 @@
-import { SENSOR_MAST_M } from './rules';
+import { FAN_SWITCH_S, SENSOR_MAST_M } from './rules';
 import type { Catalog, Scenario } from './types';
 
 const DEFENCE_HP = 60;
 /** The highest value a player can enter; far above any apex a rocket can reach. */
 const NO_APEX_LIMIT_KM = 20_000;
-const base = { hp: DEFENCE_HP, mastM: SENSOR_MAST_M, sectorDeg: 360 } as const;
+const base = { hp: DEFENCE_HP, mastM: SENSOR_MAST_M, sectorDeg: 360, fanSwitchS: FAN_SWITCH_S } as const;
 
 /**
  * Invented gameplay balance values. Speeds are m/s; the drone, cruise and ballistic

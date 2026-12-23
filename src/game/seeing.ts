@@ -1,12 +1,34 @@
 import { canSee } from './sensing';
-import { SENSE_EVERY_STEPS, TRACK_LOST_STEPS } from './rules';
+import { SENSE_EVERY_STEPS, STEPS_PER_SECOND, TRACK_LOST_STEPS } from './rules';
 import { inFan } from './sector';
+import type { FanNumber, Vec3 } from './types';
 import { emit, now } from './world';
 import type { Defence, Threat, World } from './world';
 
+/** Whether the point lies where the unit looks: all round, or in the fan that is on. A unit changing fans looks nowhere. */
+export function looksAt(world: World, unit: Defence, point: Vec3): boolean {
+  if (!unit.fans) return true;
+  return world.step >= unit.fanReadyStep && inFan(unit.fans[unit.fan === 2 ? 1 : 0], point);
+}
+
 function sees(world: World, sensor: Defence, threat: Threat): boolean {
-  if (!sensor.alive || (sensor.fan && !inFan(sensor.fan, threat.vec))) return false;
+  if (!sensor.alive || !looksAt(world, sensor, threat.vec)) return false;
   return canSee(sensor.mast, threat.vec, sensor.spec.sensorKm * 1000, world.terrain);
+}
+
+/** Starts the change to the other fan. One taken back at the same step leaves things as they were before it. */
+export function switchFan(world: World, unit: Defence, fan: FanNumber): void {
+  if (!unit.fans || !unit.alive || unit.fan === null || unit.fan === fan) return;
+  const last = unit.lastSwitch;
+  if (last && last.step === world.step && last.before.fan === fan) {
+    unit.fan = last.before.fan;
+    unit.fanReadyStep = last.before.readyStep;
+    unit.lastSwitch = null;
+    return;
+  }
+  unit.lastSwitch = { step: world.step, before: { fan: unit.fan, readyStep: unit.fanReadyStep } };
+  unit.fan = fan;
+  unit.fanReadyStep = world.step + Math.round(unit.spec.fanSwitchS * STEPS_PER_SECOND);
 }
 
 function findSensor(world: World, threat: Threat): Defence | null {

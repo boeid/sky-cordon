@@ -230,3 +230,155 @@ describe('rewind with a fan', () => {
     expect(unit(store, battery).facingDeg).toBe(100);
   });
 });
+
+describe('the two fans of a unit', () => {
+  it('look opposite ways when it is placed', () => {
+    const { store, battery } = fan();
+    const { facingDeg, facing2Deg } = unit(store, battery);
+    expect(facingDeg).toBeCloseTo(180, 3);
+    expect(facing2Deg).toBeCloseTo(0, 3);
+    expect(unit(store, battery).fan).toBeUndefined();
+  });
+
+  it('are chosen and pointed one by one while planning', () => {
+    const { store, battery } = fan();
+    store.setFacing(battery, 90);
+    store.setFan(battery, 2);
+    store.setFacing(battery, 200);
+    expect(unit(store, battery)).toMatchObject({ facingDeg: 90, fan: 2 });
+    expect(unit(store, battery).facing2Deg).toBe(200);
+    store.setFan(battery, 1);
+    store.setFacing(battery, 100);
+    expect(unit(store, battery)).toMatchObject({ facingDeg: 100, facing2Deg: 200, fan: 1 });
+  });
+
+  it('leave a unit of an old save looking the other way when its first fan is turned', () => {
+    const { store, storage } = fan();
+    const old = { version: 1, name: 'old', seed: 1, sites: [], launchers: [], defences: [{ id: 'd', kind: 'longRange', pos: HOME, mode: 'auto', facingDeg: 30 }] };
+    storage.map.set(`${STORAGE_KEYS.savePrefix}old`, JSON.stringify(old));
+    store.loadSaved('old');
+    store.setFacing('d', 90);
+    expect(unit(store, 'd')).toMatchObject({ facingDeg: 90, facing2Deg: 210 });
+  });
+
+  it('cannot be chosen for a unit that sees all round, or as a third one', () => {
+    const { store, battery } = fan();
+    const radar = store.place('defence', 'radar', at(2))!;
+    const before = store.scenario.value;
+    store.setFan(radar, 2);
+    store.setFan('nobody', 2);
+    store.setFan(battery, 1);
+    store.setFan(battery, 3 as 2);
+    expect(store.scenario.value).toBe(before);
+  });
+
+  it('are kept through saving and loading, and odd values are dropped', () => {
+    const { store, storage, battery } = fan();
+    store.setFacing(battery, 12);
+    store.setFan(battery, 2);
+    store.setFacing(battery, 34);
+    store.saveScenario('two');
+    const again = harness({ storage }).store;
+    again.loadSaved('two');
+    expect(unit(again, battery)).toMatchObject({ facingDeg: 12, facing2Deg: 34, fan: 2 });
+    const odd = (more: object) =>
+      sanitizeScenario({ version: 1, name: 'x', seed: 1, sites: [], launchers: [], defences: [{ id: 'd', kind: 'longRange', pos: HOME, mode: 'auto', ...more }] })!
+        .scenario.defences[0]!;
+    for (const more of [{ fan: 3 }, { fan: '2' }, { fan: 1 }, { facing2Deg: 'west' }]) {
+      expect(odd(more)).toEqual({ id: 'd', kind: 'longRange', pos: HOME, mode: 'auto' });
+    }
+    expect(odd({ facing2Deg: -10 }).facing2Deg).toBe(350);
+  });
+
+  it('take the coverage on display along', async () => {
+    const { store, battery } = fan();
+    store.setFacing(battery, 90);
+    const middle = (): number => {
+      const { outline } = store.coverage.value!;
+      return (bearing(outline[0]!, outline[1]!) + 60) % 360;
+    };
+    await store.showCoverage(battery, 1000);
+    expect(middle()).toBeCloseTo(90, 3);
+    store.setFan(battery, 2);
+    await settle();
+    expect(middle()).toBeCloseTo(0, 3);
+  });
+});
+
+describe('changing fans during a run', () => {
+  /** Missiles from the west, and a battery whose first fan looks east and the second west. */
+  async function wrongWay() {
+    const h = fan();
+    const { store, city, battery } = h;
+    store.setFacing(battery, 90);
+    store.setFan(battery, 2);
+    store.setFacing(battery, 270);
+    store.setFan(battery, 1);
+    const red = store.place('launcher', 'ballistic', at(300, 270))!;
+    store.addOrder(red, city);
+    expect(await store.startRun()).toBe(true);
+    const seen: SimEvent[] = [];
+    store.onEvents((batch) => seen.push(...batch));
+    const live = () => store.sim.value!.defences.find((d) => d.id === battery)!;
+    return { ...h, seen, live };
+  }
+  const fired = (events: readonly SimEvent[]) => events.filter((e) => e.type === 'interceptorLaunched').length;
+
+  it('is an order like any other: it starts at once, is over after ten seconds and leaves the plan alone', async () => {
+    const { store, battery, live, seen } = await wrongWay();
+    store.advance(30);
+    store.setFan(battery, 2);
+    expect(live()).toMatchObject({ fan: 2, switching: 10 });
+    store.advance(10);
+    expect(live()).toMatchObject({ fan: 2, switching: 0 });
+    store.advance(10_000);
+    expect(fired(seen)).toBeGreaterThan(0);
+    store.endRun();
+    expect(unit(store, battery).fan).toBe(1);
+  });
+
+  it('is done again at its time when the run is played again from before it', async () => {
+    const { store, battery, live, seen } = await wrongWay();
+    store.advance(30);
+    store.setFan(battery, 2);
+    store.advance(10_000);
+    const shots = fired(seen);
+    expect(shots).toBeGreaterThan(0);
+    store.seek(20);
+    expect(live()).toMatchObject({ fan: 1, switching: 0 });
+    store.seek(34);
+    expect(live().fan).toBe(2);
+    expect(live().switching).toBeCloseTo(6, 9);
+    store.seek(0);
+    seen.length = 0;
+    store.advance(10_000);
+    expect(fired(seen)).toBe(shots);
+  });
+
+  it('cuts off what had been played later only when it changes something', async () => {
+    const { store, battery } = await wrongWay();
+    store.advance(60);
+    store.seek(30);
+    store.setFan(battery, 1);
+    expect(store.reached.value).toBe(60);
+    store.setFan(battery, 2);
+    expect(store.reached.value).toBe(30);
+  });
+
+  it('turns the coverage on display, also when the run is taken back', async () => {
+    const { store, battery } = await wrongWay();
+    await store.showCoverage(battery, 1000);
+    const middle = (): number => {
+      const { outline } = store.coverage.value!;
+      return (bearing(outline[0]!, outline[1]!) + 60) % 360;
+    };
+    expect(middle()).toBeCloseTo(90, 3);
+    store.advance(5);
+    store.setFan(battery, 2);
+    await settle();
+    expect(middle()).toBeCloseTo(270, 3);
+    store.seek(1);
+    await settle();
+    expect(middle()).toBeCloseTo(90, 3);
+  });
+});

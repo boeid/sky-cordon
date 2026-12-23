@@ -1,5 +1,5 @@
 /** The game state: everything the scene draws and the UI shows, and the actions that change it. */
-import { batch, signal } from '@preact/signals';
+import { batch, effect, signal } from '@preact/signals';
 
 import {
   CATALOG_FIELDS,
@@ -9,6 +9,7 @@ import {
   coverageOutline,
   createSimulation,
   defaultFacing,
+  facingOf,
   generateAttack as makeAttack,
   normalDegrees,
   quickStart as makeQuickStart,
@@ -26,10 +27,12 @@ import type {
   DefenceKind,
   DefenceMode,
   Difficulty,
+  FanNumber,
   HeightField,
   LonLat,
   Report,
   Scenario,
+  ScenarioDefence,
   ScenarioLauncher,
   SimEvent,
   Simulation,
@@ -230,7 +233,7 @@ export function createStore(deps: StoreDeps): Store {
   let operation = 0;
   let coverageRequest = 0;
   /** The coverage last asked for, on display or still being worked out. */
-  let coverageWanted: { defenceId: string; heightM: number } | null = null;
+  let coverageWanted: { defenceId: string; heightM: number; fan: FanNumber } | null = null;
 
   const tasks = new Map<number, string>();
   let taskCount = 0;
@@ -276,6 +279,11 @@ export function createStore(deps: StoreDeps): Store {
 
   // ---------------------------------------------------------- planning
 
+  /** A new unit's fans look opposite ways until the player points them. */
+  function twoFacings(facingDeg: number): Pick<ScenarioDefence, 'facingDeg' | 'facing2Deg'> {
+    return { facingDeg, facing2Deg: normalDegrees(facingDeg + 180) };
+  }
+
   function place(group: UnitGroup, kind: UnitKind, pos: LonLat): string | null {
     if (!planning()) return null;
     const at = readPos(pos);
@@ -293,7 +301,7 @@ export function createStore(deps: StoreDeps): Store {
       kind,
       pos: at,
       ...(group === 'defence' && { mode: 'auto' }),
-      ...(fan && { facingDeg: defaultFacing(at, s) }),
+      ...(fan && twoFacings(defaultFacing(at, s))),
       ...(group === 'launcher' && { orders: [] }),
     };
     batch(() => {
@@ -323,9 +331,24 @@ export function createStore(deps: StoreDeps): Store {
     const s = scenario.peek();
     if (!Number.isFinite(facingDeg) || !s.defences.some((d) => d.id === id)) return false;
     const turned = normalDegrees(facingDeg);
-    scenario.value = { ...s, defences: s.defences.map((d) => (d.id === id ? { ...d, facingDeg: turned } : d)) };
+    const turn = (d: ScenarioDefence): ScenarioDefence =>
+      // Fan 2 of an old save has no bearing of its own; it stays where it was when fan 1 turns.
+      d.fan === 2 ? { ...d, facing2Deg: turned } : { ...d, facingDeg: turned, facing2Deg: facingOf(d, 2) };
+    scenario.value = { ...s, defences: s.defences.map((d) => (d.id === id ? turn(d) : d)) };
     if (coverageWanted?.defenceId === id) void showCoverage(id, coverageWanted.heightM);
     return true;
+  }
+
+  function setFan(id: string, fan: FanNumber): void {
+    if (fan !== 1 && fan !== 2) return;
+    if (phase.peek() === 'run') {
+      playerInput({ type: 'fan', id, fan });
+      return;
+    }
+    if (phase.peek() !== 'plan') return;
+    const s = scenario.peek();
+    if (!s.defences.some((d) => d.id === id && (d.fan ?? 1) !== fan && sectorOf(catalog.peek().defences[d.kind], d))) return;
+    scenario.value = { ...s, defences: s.defences.map((d) => (d.id === id ? { ...d, fan } : d)) };
   }
 
   function removeUnit(id: string): boolean {
@@ -827,12 +850,17 @@ export function createStore(deps: StoreDeps): Store {
 
   // ---------------------------------------------------------- coverage
 
+  /** The fan a unit looks with: the run's, while there is one, else the one chosen in the plan. */
+  function fanOn(unit: ScenarioDefence): FanNumber {
+    return sim.peek()?.defences.find((d) => d.id === unit.id)?.fan ?? unit.fan ?? 1;
+  }
+
   async function showCoverage(defenceId: string, heightM: number): Promise<void> {
     const unit = scenario.peek().defences.find((d) => d.id === defenceId);
     if (!unit || !Number.isFinite(heightM)) return;
     const mine = ++coverageRequest;
     const height = bounded(heightM, 0, MAX_TARGET_HEIGHT_M, 0);
-    coverageWanted = { defenceId, heightM: height };
+    coverageWanted = { defenceId, heightM: height, fan: fanOn(unit) };
     const spec = catalog.peek().defences[unit.kind];
     const done = working('Computing coverage');
     try {
@@ -847,7 +875,8 @@ export function createStore(deps: StoreDeps): Store {
         return;
       }
       const sensorKm = Math.min(spec.sensorKm, MAX_COVERAGE_KM);
-      const outline = coverageOutline(unit.pos, sensorKm, height, terrain, 120, spec.mastM, sectorOf(spec, current));
+      const sector = sectorOf(spec, current, fanOn(current));
+      const outline = coverageOutline(unit.pos, sensorKm, height, terrain, 120, spec.mastM, sector);
       coverage.value = { defenceId, heightM: height, outline };
     } catch {
       if (mine === coverageRequest) {
@@ -858,6 +887,15 @@ export function createStore(deps: StoreDeps): Store {
       done();
     }
   }
+
+  // The coverage on display follows its unit to the other fan, also when the run is taken back.
+  effect(() => {
+    void frame.value;
+    void scenario.value;
+    const wanted = coverageWanted;
+    const unit = wanted && scenario.peek().defences.find((d) => d.id === wanted.defenceId);
+    if (wanted && unit && fanOn(unit) !== wanted.fan) void showCoverage(wanted.defenceId, wanted.heightM);
+  });
 
   // ---------------------------------------------------------- catalogue
 
@@ -980,6 +1018,7 @@ export function createStore(deps: StoreDeps): Store {
     place,
     moveUnit,
     setFacing,
+    setFan,
     removeUnit,
     setDefenceMode,
     addOrder,

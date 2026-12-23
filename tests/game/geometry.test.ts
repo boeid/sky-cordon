@@ -205,7 +205,7 @@ describe('hits at high closing speed', () => {
   it('hits head on at more than ten kilometres per second', () => {
     const s = scenario({
       sites: [site('s')],
-      defences: [defence('h', 'highAltitude'), defence('r', 'radar')],
+      defences: [{ ...defence('h', 'highAltitude'), facingDeg: 90 }, defence('r', 'radar')],
       launchers: [launcher('l', 'ballistic', at(600), 's')],
     });
     const catalog = fast(1, 6000, 60);
@@ -225,7 +225,7 @@ describe('hits at high closing speed', () => {
   it('does not count a clear miss as an approach', () => {
     const s = scenario({
       sites: [site('s')],
-      defences: [defence('h', 'highAltitude', at(60, 0)), defence('r', 'radar')],
+      defences: [{ ...defence('h', 'highAltitude', at(60, 0)), facingDeg: 90 }, defence('r', 'radar')],
       launchers: [launcher('l', 'ballistic', at(600), 's')],
     });
     // It can hardly turn, so it flies straight up and never comes near.

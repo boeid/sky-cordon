@@ -2,7 +2,8 @@
 import { distance } from './geo';
 import { spawnDebris } from './debris';
 import { launchInterceptor } from './interceptors';
-import { FIRE_EVERY_STEPS, STEPS_PER_SECOND } from './rules';
+import { FIRE_EVERY_STEPS, SAME_CHANCE, STEPS_PER_SECOND } from './rules';
+import { looksAt } from './seeing';
 import { surfaceAt } from './terrain';
 import type { GunSpec, WeaponBase } from './types';
 import { emit, now } from './world';
@@ -20,32 +21,20 @@ function inHeightBand(world: World, weapon: WeaponBase, threat: Threat): boolean
   return above >= weapon.minTargetKm * 1000 - 0.01 && above <= weapon.maxTargetKm * 1000 + 0.01;
 }
 
-/** Priority first, then the least time to impact, then the nearest. */
-function better(a: Threat, aRange: number, b: Threat, bRange: number): boolean {
-  if (a.priority !== b.priority) return a.priority;
-  if (a.timeToImpact !== b.timeToImpact) return a.timeToImpact < b.timeToImpact;
-  return aRange < bRange;
+/** Whether the threat lies where this weapon can shoot. A unit with fans shoots only into the one that is on, whoever sees the threat. */
+function canReach(world: World, d: Defence, weapon: WeaponBase, threat: Threat): boolean {
+  return (
+    weapon.hitChance[threat.kind] > 0 &&
+    distance(d.mast, threat.vec) <= weapon.rangeKm * 1000 &&
+    inHeightBand(world, weapon, threat) &&
+    looksAt(world, d, threat.vec)
+  );
 }
 
-function pickTarget(
-  world: World,
-  d: Defence,
-  weapon: WeaponBase,
-  allowed: (threat: Threat) => boolean,
-): Threat | null {
-  const rangeM = weapon.rangeKm * 1000;
-  let best: Threat | null = null;
-  let bestRange = Infinity;
-  for (const threat of world.threats) {
-    if (!threat.alive || !threat.seen || !(weapon.hitChance[threat.kind] > 0) || !allowed(threat)) continue;
-    const range = distance(d.mast, threat.vec);
-    if (range > rangeM) continue;
-    if (best && !better(threat, range, best, bestRange)) continue;
-    if (!inHeightBand(world, weapon, threat)) continue;
-    best = threat;
-    bestRange = range;
-  }
-  return best;
+/** Priority first, then the least time to impact. */
+function moreUrgent(a: Threat, b: Threat): number {
+  if (a.priority !== b.priority) return a.priority ? -1 : 1;
+  return a.timeToImpact - b.timeToImpact || a.id - b.id;
 }
 
 function spend(world: World, d: Defence, weapon: WeaponBase): void {
@@ -54,7 +43,8 @@ function spend(world: World, d: Defence, weapon: WeaponBase): void {
 }
 
 function fireGun(world: World, d: Defence, weapon: GunSpec): void {
-  const threat = pickTarget(world, d, weapon, () => true);
+  const inReach = world.threats.filter((t) => t.alive && t.seen && canReach(world, d, weapon, t));
+  const threat = inReach.sort((a, b) => moreUrgent(a, b))[0];
   if (!threat) return;
   spend(world, d, weapon);
   world.tally.gun.bursts++;
@@ -70,27 +60,65 @@ function fireGun(world: World, d: Defence, weapon: GunSpec): void {
   }
 }
 
+/** Interceptors to keep on the way to a threat: one at a time, or two when the player gives it priority. */
 function wanted(threat: Threat): number {
   return threat.priority ? 2 : 1;
 }
 
-function operate(world: World, d: Defence): void {
-  const weapon = d.spec.weapon;
-  if (!weapon || !ready(world, d, weapon)) return;
-  if (weapon.type === 'gun') {
-    fireGun(world, d, weapon);
-    return;
+/** The battery to take a threat: the nearest of those that are about as likely to hit it as any of them. */
+function bestPlaced(world: World, batteries: readonly Defence[], threat: Threat): Defence | null {
+  const chance = (d: Defence): number => d.spec.weapon?.hitChance[threat.kind] ?? 0;
+  const able = batteries.filter((d) => d.spec.weapon && canReach(world, d, d.spec.weapon, threat));
+  const top = able.reduce((most, d) => Math.max(most, chance(d)), 0);
+  let best: Defence | null = null;
+  let bestRange = Infinity;
+  for (const d of able) {
+    const range = distance(d.mast, threat.vec);
+    if (chance(d) < top - SAME_CHANCE || range >= bestRange) continue;
+    best = d;
+    bestRange = range;
   }
-  const threat = pickTarget(world, d, weapon, (t) => t.assigned < wanted(t));
-  if (!threat) return;
-  spend(world, d, weapon);
-  launchInterceptor(world, d, threat);
+  return best;
 }
 
-/** Every battery and gun looks four times a second, staggered by its place in the list. */
+/** True when a battery can take on nothing more: every channel is in use, or its last interceptor is gone. */
+function overwhelmed(d: Defence): boolean {
+  return d.ammo === 0 || d.busyChannels >= (d.spec.weapon?.channels ?? 0);
+}
+
+/**
+ * The batteries talk to each other: no two go for the same threat. The most urgent threat
+ * is given out first, to the battery best placed for it, the next one to the best placed of
+ * the others, and so on. One that is reloading or has its hands full leaves its threats to
+ * whoever else can reach them.
+ */
+function shareTargets(world: World): void {
+  const batteries = world.defences.filter((d) => d.alive && d.mode === 'auto' && d.spec.weapon?.type === 'missile');
+  const free = batteries.filter((d) => d.spec.weapon && ready(world, d, d.spec.weapon));
+  if (free.length === 0) return;
+  const open = world.threats.filter((t) => t.alive && t.seen && t.assigned < wanted(t)).sort(moreUrgent);
+  for (const threat of open) {
+    while (threat.assigned < wanted(threat)) {
+      const d = bestPlaced(world, free, threat);
+      if (!d?.spec.weapon) break;
+      const first = threat.assigned === 0 ? bestPlaced(world, batteries, threat) : null;
+      spend(world, d, d.spec.weapon);
+      launchInterceptor(world, d, threat, first && first !== d && overwhelmed(first) ? first : null);
+      free.splice(free.indexOf(d), 1);
+      if (free.length === 0) return;
+    }
+  }
+}
+
+/** Batteries share out the threats four times a second. Guns look as often, each for itself, staggered by their place in the list. */
 export function operateDefences(world: World): void {
   if (world.threats.length === 0) return;
+  if (world.step % FIRE_EVERY_STEPS === 0) shareTargets(world);
   for (let i = 0; i < world.defences.length; i++) {
-    if ((world.step + i) % FIRE_EVERY_STEPS === 0) operate(world, world.defences[i] as Defence);
+    const d = world.defences[i] as Defence;
+    const weapon = d.spec.weapon;
+    if (weapon?.type === 'gun' && (world.step + i) % FIRE_EVERY_STEPS === 0 && ready(world, d, weapon)) {
+      fireGun(world, d, weapon);
+    }
   }
 }

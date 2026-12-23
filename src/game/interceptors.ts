@@ -7,8 +7,8 @@ import type { GeoPos, SelfDestructReason, Vec3 } from './types';
 import { emit, now } from './world';
 import type { Defence, Interceptor, Threat, World } from './world';
 
-/** Starts at the battery, pointing straight up. */
-export function launchInterceptor(world: World, battery: Defence, target: Threat): void {
+/** Starts at the battery, pointing straight up. `helped` is the battery it stands in for, if any. */
+export function launchInterceptor(world: World, battery: Defence, target: Threat, helped: Defence | null = null): void {
   const weapon = battery.spec.weapon;
   if (weapon?.type !== 'missile') return;
   const vec = sub(battery.mast, scale(normalize(battery.mast), battery.spec.mastM));
@@ -37,7 +37,7 @@ export function launchInterceptor(world: World, battery: Defence, target: Threat
   world.tally.interceptors.fired++;
   emit(world, {
     type: 'interceptorLaunched', time: now(world), threatId: target.id, kind: target.kind, pos: battery.pos,
-    interceptorId: interceptor.id, defenceId: battery.id, defenceKind: battery.kind,
+    interceptorId: interceptor.id, defenceId: battery.id, defenceKind: battery.kind, helps: helped?.id ?? null,
   });
 }
 
