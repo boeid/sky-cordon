@@ -132,8 +132,8 @@ function oppositePair(ground: Ground, centre: LonLat, bearingDeg: number): [LonL
 /**
  * Sites at and around `center` (moved to the nearest land if it is at sea), a
  * Blue laydown with every battery on `auto`, and an attack of the given
- * difficulty, which every fan sensor is turned to face. Deterministic for the
- * same arguments.
+ * difficulty, for which the fans are laid out (see `faceAttack`). Deterministic
+ * for the same arguments.
  */
 export function quickStart(
   center: LonLat,
