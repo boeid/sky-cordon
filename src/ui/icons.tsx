@@ -74,6 +74,7 @@ const PATHS = {
   working: 'M12 3.500a8.500 8.500 0 1 0 8.500 8.500',
   down: 'M6 9l6 6 6-6',
   edit: 'M4 20h4L19 9l-4-4L4 16zM13.500 6.500l4 4',
+  swap: 'M4 8h15l-4-4M20 16H5l4 4',
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -1,0 +1,43 @@
+/** One button for each unit with radar fans, to change its fan in a run without finding it on the map. */
+import type { Store } from '../state/types';
+import { fanUnits } from './fans';
+import { useRunFrame } from './hooks';
+import { Icon, UnitIcon } from './icons';
+
+/** `under`: the name of a tucked away panel stands where the list would start. */
+export function FanButtons({ store, under }: { store: Store; under: boolean }) {
+  // The seconds of a change go by quickly at 4x: keep up with them.
+  useRunFrame(store, 100);
+  const sim = store.sim.value;
+  if (!sim) return null;
+  const units = fanUnits(store.scenario.value, store.catalog.value, sim.defences);
+  if (units.length === 0) return null;
+  return (
+    <div class={`sc-fans sc-scroll${under ? ' sc-fans-under' : ''}`} role="group" aria-label="Radar fans">
+      {units.map((u) => (
+        <button
+          key={u.id}
+          type="button"
+          class={`sc-btn sc-panel sc-fan-btn${u.left > 0 ? ' sc-changing' : ''}`}
+          aria-label={u.label}
+          onClick={() => {
+            // The unit as it is now, which may be a moment ahead of the button.
+            const now = store.sim.peek()?.defences.find((d) => d.id === u.id);
+            if (now?.fan) store.setFan(u.id, now.fan === 1 ? 2 : 1);
+          }}
+        >
+          <span class="sc-fan-icon">
+            <UnitIcon kind={u.kind} />
+            {u.number !== null && <b>{u.number}</b>}
+          </span>
+          <span class="sc-fan-text">
+            <strong>Fan {u.fan}</strong>
+            <span>{u.left > 0 ? `in ${u.left} s` : 'is on'}</span>
+          </span>
+          <Icon name="swap" size={18} />
+          {u.left > 0 && <i class="sc-fan-left" style={{ width: `${u.share * 100}%` }} />}
+        </button>
+      ))}
+    </div>
+  );
+}

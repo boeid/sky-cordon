@@ -39,8 +39,10 @@ export function RunStatus({ store }: { store: Store }) {
       <ul class="sc-feed" aria-label="Events">
         {feed.map((e, i) => (
           <li key={i} class={`sc-feed-${e.tone}`}>
-            {e.text}
-            {e.count > 1 && ` \u00d7${e.count}`}
+            <span>
+              {e.text}
+              {e.count > 1 && ` \u00d7${e.count}`}
+            </span>
           </li>
         ))}
       </ul>

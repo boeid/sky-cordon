@@ -37,6 +37,54 @@ describe('event feed text', () => {
     expect(eventLine({ ...at, type: 'detected', threatId: 1, kind: 'drone', defenceId: 'd1' }, nameOf)).toBeNull();
   });
 
+  const shot = (defenceId: string, helps: string | null): SimEvent => ({
+    ...at,
+    type: 'interceptorLaunched',
+    threatId: 1,
+    kind: 'drone',
+    interceptorId: 1,
+    defenceId,
+    defenceKind: 'mediumRange',
+    helps,
+  });
+  const names = (id: string): string =>
+    ({ d1: 'Medium-range battery 2', d2: 'Long-range battery', d3: 'Short-range battery' })[id] ?? nameOf(id);
+
+  it('tells of a launch only when it helps another battery', () => {
+    expect(eventLine(shot('d1', null), names)).toBeNull();
+    expect(eventLine(shot('d1', 'd2'), names)).toEqual({
+      text: 'Medium-range battery 2 helps Long-range battery',
+      tone: 'help',
+    });
+  });
+
+  it('never lets a stream of help push other news out', () => {
+    const news = [kill, launch, impact([]), { ...at, type: 'finished' } as SimEvent];
+    const stream = news.flatMap((event) => [event, shot('d1', 'd2'), shot('d1', 'd2'), shot('d3', 'd2'), shot('d1', 'd2')]);
+    const feed = feedEntries(stream, names, 4);
+    expect(feed.filter((e) => e.tone !== 'help').map((e) => e.text)).toEqual([
+      'Drone destroyed',
+      'Cruise missile launched',
+      'Rocket missed its target',
+      'Attack over',
+    ]);
+    // One line of help, the newest, at its place in time; the same words said before are counted.
+    expect(feed.map((e) => e.tone).filter((tone) => tone === 'help')).toHaveLength(1);
+    expect(feed[feed.length - 1]).toMatchObject({ text: 'Medium-range battery 2 helps Long-range battery', tone: 'help' });
+    expect(feed[feed.length - 1]!.count).toBeGreaterThanOrEqual(9);
+  });
+
+  it('keeps the line of help where it happened, and lets repeats around it fold', () => {
+    const feed = feedEntries([launch, shot('d1', 'd2'), kill, shot('d1', null), kill], names, 4);
+    expect(feed.map((e) => [e.tone, e.count])).toEqual([['bad', 1], ['help', 1], ['good', 2]]);
+    expect(feedEntries([kill, launch, shot('d1', 'd2'), kill, shot('d1', 'd2'), launch], names, 4)).toHaveLength(5);
+  });
+
+  it('drops a line of help that is older than all the news shown', () => {
+    const later = [kill, launch, kill, launch, kill, launch];
+    expect(feedEntries([shot('d1', 'd2'), ...later], names, 4).map((e) => e.tone)).not.toContain('help');
+  });
+
   it('folds repeats and keeps the newest lines, oldest first', () => {
     const feed = feedEntries([kill, launch, launch, kill, kill, kill], nameOf, 2);
     expect(feed.map((e) => [e.text, e.count])).toEqual([

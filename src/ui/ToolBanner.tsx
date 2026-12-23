@@ -10,8 +10,10 @@ export function toolMessage(store: Pick<Store, 'scenario' | 'catalog'>, tool: To
       return `Tap the map to move ${unitLabel(store.scenario.value, store.catalog.value, tool.id)}`;
     case 'pickTarget':
       return 'Tap a Blue site or unit';
-    case 'face':
-      return 'Tap the map where the radar should point';
+    case 'face': {
+      const fan = store.scenario.value.defences.find((d) => d.id === tool.id)?.fan ?? 1;
+      return `Tap the map where fan ${fan} should point`;
+    }
     case 'none':
       return null;
   }

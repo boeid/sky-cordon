@@ -10,6 +10,7 @@
 .sc-app {
   --blue: #3fa9ff;
   --red: #ff4d4d;
+  --wait: #ffcf66;
   --accent: var(--blue);
   --text: #e6edf5;
   --dim: #9fb0c3;
@@ -787,6 +788,116 @@
   white-space: nowrap;
 }
 
+.sc-app .sc-fan-status {
+  padding: 0 2px;
+  font-size: 12px;
+}
+
+/* A radar between two fans looks nowhere: the coming one is not on yet. */
+.sc-radar-fan.sc-changing .sc-fan-status {
+  color: var(--wait);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-radar-fan.sc-changing .sc-seg > .sc-btn.sc-on {
+  border: 2px dashed var(--wait);
+  background: rgba(255, 207, 102, 0.14);
+}
+
+/* One button per unit with radar fans, on the right, clear of the threat strip. */
+.sc-fans {
+  --timeline: 0px;
+  --name: 0px;
+  position: absolute;
+  top: calc(var(--below-bar) + var(--timeline) + var(--name));
+  right: var(--right);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: calc(100% - var(--below-bar) - var(--timeline) - var(--name) - var(--bottom) - 58px);
+}
+
+.sc-timeline-open .sc-fans {
+  --timeline: 56px;
+}
+
+.sc-fans.sc-fans-under {
+  --name: 50px;
+}
+
+.sc-btn.sc-fan-btn {
+  position: relative;
+  justify-content: space-between;
+  gap: 6px;
+  width: 118px;
+  min-height: 50px;
+  padding: 0 8px 0 6px;
+  overflow: hidden;
+  border-color: var(--blue);
+}
+
+.sc-btn.sc-fan-btn.sc-changing {
+  border: 2px dashed var(--wait);
+}
+
+.sc-fan-icon {
+  position: relative;
+  display: flex;
+}
+
+/* Which of its kind, as in its name on the map. */
+.sc-fan-icon b {
+  position: absolute;
+  right: -5px;
+  bottom: -4px;
+  min-width: 14px;
+  padding: 0 3px;
+  border: 1px solid var(--blue);
+  border-radius: 7px;
+  background: #0a111b;
+  font-size: 10px;
+  line-height: 12px;
+  text-align: center;
+}
+
+.sc-fan-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  line-height: 1.15;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-fan-text strong {
+  font-size: 15px;
+}
+
+.sc-fan-text span {
+  font-size: 11px;
+  color: var(--dim);
+}
+
+.sc-changing .sc-fan-text strong {
+  color: var(--dim);
+}
+
+.sc-changing .sc-fan-text span {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--wait);
+}
+
+/* What is left of the change. */
+.sc-fan-left {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  background: var(--wait);
+}
+
 .sc-orders {
   display: flex;
   flex-direction: column;
@@ -921,6 +1032,20 @@
 
 .sc-feed li.sc-feed-bad {
   border-color: var(--red);
+}
+
+/* Two names to a line of help: it may take a second one. */
+.sc-feed li.sc-feed-help {
+  border-color: #5dffc4;
+  line-height: 1.2;
+  white-space: normal;
+}
+
+.sc-feed li.sc-feed-help span {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .sc-strip {

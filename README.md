@@ -29,8 +29,18 @@ or, for the version that ships: `npm run build`, then `npm run preview` (http://
 - **Coverage:** select a Blue unit and choose a height to see where the terrain hides a target
   flying that high.
 - **What a unit can do:** the palette and the unit's panel say it, from its current numbers. The
-  long-range and high-altitude batteries hit ballistic missiles only, and their own radar sees a fan:
-  *Face...* and a tap on the map, or the two turn buttons, point it (while planning).
+  long-range and high-altitude batteries hit ballistic missiles only.
+- **Radar fans:** those two have two radar fans each and use one at a time. They fire only into the
+  fan that is on, and fans never turn by themselves. While planning, choose *Fan 1* or *Fan 2* in the
+  battery's panel and point it with *Face...* and a tap on the map, or with the two turn buttons; the
+  chosen one is on when the run starts.
+- **Changing fans in a run:** the buttons on the right, one for each such battery, or the switch in
+  its panel. It takes 10 seconds (a number in the unit editor), and meanwhile the battery sees nothing
+  and does not fire. On the map a solid fan is being looked through, a dashed one is not.
+- **Working together:** missile batteries share out the threats, so that no two go for the same one
+  (two when you give it priority). The most urgent goes to the battery best placed for it; one that
+  is reloading or has its hands full leaves its threats to any other that can reach them, and the
+  list of events says who helps whom.
 - **During the run:** pause, 1x to 240x, skip to the next launch, or skip to the action (the next
   interceptor, gun burst or impact). Tap a threat, or its chip along the bottom, to follow it or give
   it priority. The camera button goes round Free, Follow, Top down and Unit view.
@@ -87,7 +97,8 @@ and the globe, checks the result of each step, and writes numbered screenshots t
 control that is too small, covered or off screen.
 
 Its parts are `editing`, `game` (one game from quick start to report), `numbers` (speeds, palette),
-`fan` (radar fans), `rewind`, `fast` (240x, skipping) and `sharp` (the streamed map). The sharp map is
+`fan` (the two radar fans: pointing, saving, changing in a run, going back),
+`rewind`, `fast` (240x, skipping) and `sharp` (the streamed map). The sharp map is
 off or its host blocked, so the result does not depend on that service; `--sharp-map` also tries the
 real one, at the pixel density of a phone, and measures that the map is sharp. `--online` plays every
 part with the sharp map on, for pictures to judge the game by.

@@ -10,9 +10,17 @@ export function HelpText() {
         each one strikes with "Add strike", or use "Generate attack". "Quick start here" does it all.
       </p>
       <p>
-        <b>Radar fans.</b> A battery with a radar fan sees only inside it, and may fire at anything any Blue unit
-        sees. While planning, tap the battery and use "Face..." or the turn buttons to point it. "Can hit" in its
-        panel says what it can shoot at.
+        <b>Radar fans.</b> The long-range and high-altitude batteries have two radar fans and use one at a time. A
+        battery fires only into the fan that is on, and the fans never turn by themselves. While planning, tap the
+        battery, choose "Fan 1" or "Fan 2" and point it with "Face..." or the turn buttons; the chosen one is on when
+        the run starts. In a run, tap the battery's button on the right, or use its panel, to change fans. That takes
+        10 s (a number in the unit editor), and meanwhile it sees nothing and does not fire.
+      </p>
+      <p>
+        <b>Working together.</b> Missile batteries share out the threats: no two go for the same one, unless you give
+        it priority, and then two do. The most urgent threat goes to the battery best placed for it. One that is
+        reloading or has its hands full leaves its threats to any other that can reach them, and the list of events
+        says who helps whom. "Can hit" in a panel says what a battery can shoot at.
       </p>
       <p>
         <b>Run.</b> Press RUN. Speed time up to 240x, skip to the next launch, or "Skip to the action" to jump to the

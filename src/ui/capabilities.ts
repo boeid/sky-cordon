@@ -1,6 +1,6 @@
 /** What each unit can do, in words and numbers taken from the catalogue. Pure. */
-import { normalDegrees, sectorOf, toKmh } from '../game';
-import type { Catalog, DefenceSpec, ScenarioDefence, ThreatKind } from '../game';
+import { facingOf, normalDegrees, sectorOf, toKmh } from '../game';
+import type { Catalog, DefenceSpec, Facings, ThreatKind } from '../game';
 import type { UnitGroup, UnitKind } from '../state/types';
 import { formatNumber, formatPercent } from './format';
 import { THREAT_KINDS, THREAT_SHORT } from './labels';
@@ -47,10 +47,10 @@ export function capabilityLine(catalog: Catalog, group: UnitGroup, kind: UnitKin
   return hits.length > 0 ? `hits ${hits.join(', ')}` : 'hits nothing';
 }
 
-/** The sector and facing of a unit whose radar sees a fan, as whole degrees; null when it sees all round. */
+/** The sector of a unit whose radar sees a fan, and the facing of its chosen fan; null when it sees all round. */
 export function fanText(
   spec: Pick<DefenceSpec, 'sectorDeg'>,
-  unit: Pick<ScenarioDefence, 'facingDeg'>,
+  unit: Facings,
 ): { sector: string; facing: string } | null {
   const fan = sectorOf(spec, unit);
   if (!fan) return null;
@@ -60,7 +60,7 @@ export function fanText(
 /** How far one tap on a turn button turns the fan. */
 export const TURN_STEP_DEG = 15;
 
-/** The facing after a turn: a positive `byDeg` is to the right (clockwise). */
-export function turnedFacing(unit: Pick<ScenarioDefence, 'facingDeg'>, byDeg: number): number {
-  return normalDegrees((unit.facingDeg ?? 0) + byDeg);
+/** The facing of the chosen fan after a turn: a positive `byDeg` is to the right (clockwise). */
+export function turnedFacing(unit: Facings, byDeg: number): number {
+  return normalDegrees(facingOf(unit, unit.fan ?? 1) + byDeg);
 }

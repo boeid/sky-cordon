@@ -13,7 +13,6 @@ import {
 } from 'cesium';
 import type { Billboard, Label } from 'cesium';
 
-import { sectorOf } from '../../game';
 import type { Catalog, LonLat, Scenario } from '../../game';
 import type { Selection } from '../../state/types';
 import type { Hit } from './actions';
@@ -27,6 +26,8 @@ import type { Kit } from './kit';
 import { unitNames } from './names';
 import type { UnitGroupName } from './names';
 import type { PickCandidate } from './pick';
+import { pointerDeg } from './rings';
+import type { FanNow } from './rings';
 
 interface Unit {
   id: string;
@@ -36,7 +37,7 @@ interface Unit {
   dead: boolean;
   billboard: Billboard;
   label: Label;
-  /** For a defence whose sensor sees a fan: a wedge on the side it faces, and that bearing. */
+  /** For a defence whose sensor sees a fan: a wedge on the side of the fan that is on, and that bearing. */
   facing: { mark: Billboard; deg: number } | null;
   /** On the ellipsoid, for the horizon test. */
   base: Cartesian3;
@@ -53,13 +54,8 @@ export interface UnitState {
   labels: boolean;
   /** Ids of sites and defences destroyed in the run. */
   dead: ReadonlySet<string>;
-}
-
-/** Where a defence's fan points; null when its sensor sees all round. */
-function facingOf(scenario: Scenario, catalog: Catalog, id: string): number | null {
-  const defence = scenario.defences.find((d) => d.id === id);
-  const spec = defence && catalog.defences[defence.kind];
-  return defence && spec ? (sectorOf(spec, defence)?.facingDeg ?? null) : null;
+  /** The defences of the run, for the fan each has on; null while planning. */
+  fans: readonly FanNow[] | null;
 }
 
 export class UnitsLayer {
@@ -119,7 +115,7 @@ export class UnitsLayer {
         this.kit.setIcon(unit.billboard, { type: 'unit', group, kind: unit.kind, dead: unit.dead } as IconId);
         const name = names.get(source.id) ?? source.kind;
         if (unit.label.text !== name) unit.label.text = name;
-        this.setFacing(unit, group === 'defence' ? facingOf(scenario, catalog, source.id) : null);
+        this.setFacing(unit, group === 'defence' ? pointerDeg(scenario, catalog, state.fans, source.id) : null);
       }
     }
     for (const id of gone) {

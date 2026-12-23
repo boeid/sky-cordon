@@ -893,30 +893,27 @@ async function numbers() {
 
 // ---------------------------------------------------------------- the fan radar
 
-/**
- * Whether a line is drawn at each place while the unit is selected: compares a picture
- * with it selected to one with nothing selected. Null where a panel is in the way.
- */
-async function linesAt(id, places) {
-  const picture = async () => {
-    // New ground lines are built in the background and take over when they are ready.
-    await frames(3);
-    await sleep(1500);
-    await frames(2);
-    return (await page.screenshot({ type: 'png' })).toString('base64');
-  };
-  const free = async (spots) => page.evaluate((all) => all.map((at) => at !== null && document.elementFromPoint(at.x, at.y)?.tagName === 'CANVAS'), spots);
+/** A picture of the view once the ground lines in it have been rebuilt. */
+async function drawnPicture() {
+  // New ground lines are built in the background and take over when they are ready.
+  await frames(3);
+  await sleep(1500);
+  await frames(2);
+  return (await page.screenshot({ type: 'png' })).toString('base64');
+}
+
+const onMapAt = (spots) => page.evaluate((all) => all.map((at) => at !== null && document.elementFromPoint(at.x, at.y)?.tagName === 'CANVAS'), spots);
+const spotsOf = async (places) => {
   const spots = [];
   for (const p of places) spots.push(await project(p));
-  await state((s) => s.select(null));
-  const without = await picture();
-  const freeWithout = await free(spots);
-  await state((s, d) => s.select({ type: 'defence', id: d }), id);
-  const selected = await picture();
-  const freeWith = await free(spots);
+  return spots;
+};
+
+/** Whether two pictures differ within `reach` px of each spot. */
+async function changedAt(a, b, spots, reach = 4) {
   imagePage ??= await context.newPage();
   const seen = await imagePage.evaluate(
-    async ([a, b, at, dsf]) => {
+    async ([one64, two64, at, dsf, near]) => {
       const pixels = async (png) => {
         const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
         const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
@@ -924,11 +921,11 @@ async function linesAt(id, places) {
         g.drawImage(bitmap, 0, 0);
         return g.getImageData(0, 0, bitmap.width, bitmap.height);
       };
-      const [one, two] = [await pixels(a), await pixels(b)];
+      const [one, two] = [await pixels(one64), await pixels(two64)];
       return at.map((p) => {
         if (!p) return 0;
         let most = 0;
-        const reach = 4 * dsf;
+        const reach = near * dsf;
         for (let y = Math.round(p.y * dsf) - reach; y <= p.y * dsf + reach; y++) {
           for (let x = Math.round(p.x * dsf) - reach; x <= p.x * dsf + reach; x++) {
             if (x < 0 || y < 0 || x >= one.width || y >= one.height) continue;
@@ -939,41 +936,174 @@ async function linesAt(id, places) {
         return most;
       });
     },
-    [without, selected, spots, Number(options.dsf)],
+    [a, b, spots, Number(options.dsf), reach],
   );
   await page.bringToFront();
-  return seen.map((change, i) => (freeWithout[i] && freeWith[i] ? change > 60 : null));
+  return seen.map((change) => change > 60);
 }
 
-/** The outline a battery's sensor should have on the ground, checked in the picture. */
-async function checkFanDrawn(what, unit, { facing, sector, sensorKm, weaponKm }) {
-  const at = (bearing, km) => towards(unit.pos, bearing, km * 1000);
+/**
+ * Whether a line is drawn at each place while the unit is selected: compares a picture
+ * with it selected to one with nothing selected. Null where a panel is in the way.
+ */
+async function linesAt(id, places) {
+  const spots = await spotsOf(places);
+  await state((s) => s.select(null));
+  const without = await drawnPicture();
+  const freeWithout = await onMapAt(spots);
+  await state((s, d) => s.select({ type: 'defence', id: d }), id);
+  const selected = await drawnPicture();
+  const freeWith = await onMapAt(spots);
+  const seen = await changedAt(without, selected, spots);
+  return seen.map((line, i) => (freeWithout[i] && freeWith[i] ? line : null));
+}
+
+const at = (unit, bearing, km) => towards(unit.pos, bearing, km * 1000);
+
+/** The two fans of a selected battery as they should be on the ground, checked in the picture. */
+async function checkFanDrawn(what, unit, { facing, other, sector, sensorKm, weaponKm }) {
   const half = sector / 2;
+  const outside = Array.from({ length: 36 }, (_, i) => i * 10).filter((b) => apart(b, facing) > half + 15 && apart(b, other) > half + 15);
   const groups = {
-    'the arc': [-0.8, -0.5, -0.2, 0.2, 0.5, 0.8].map((k) => at(facing + k * half, sensorKm)),
-    'the two edges': [-1, 1].flatMap((k) => [0.35, 0.6].map((r) => at(facing + k * half, sensorKm * r))),
-    'the weapon circle': [30, 150, 210, 330].map((b) => at(b, weaponKm)),
-    'nothing outside the fan': [half + 25, half + 60, 180, -half - 60, -half - 25].map((b) => at(facing + b, sensorKm)),
+    'the arc': [-0.8, -0.5, -0.2, 0.2, 0.5, 0.8].map((k) => at(unit, facing + k * half, sensorKm)),
+    'the two edges': [-1, 1].flatMap((k) => [0.35, 0.6].map((r) => at(unit, facing + k * half, sensorKm * r))),
+    'the other fan': [-0.8, -0.5, -0.2, 0.2, 0.5, 0.8].map((k) => at(unit, other + k * half, sensorKm)),
+    'the weapon circle': [30, 150, 210, 330].map((b) => at(unit, b, weaponKm)),
+    'nothing outside the fans': outside.map((b) => at(unit, b, sensorKm)),
   };
   const seen = await linesAt(unit.id, Object.values(groups).flat());
   let from = 0;
   for (const [name, places] of Object.entries(groups)) {
     const part = seen.slice(from, (from += places.length)).filter((s) => s !== null);
-    const line = name !== 'nothing outside the fan';
-    check(`${what}: ${name}`, part.length >= 2 && part.every((s) => s === line), part.map((s) => (s ? 'line' : 'none')).join(' '));
+    const line = name !== 'nothing outside the fans';
+    // Two fans may leave nothing outside them that is in view.
+    if (!line && places.length === 0) continue;
+    // The other fan is dashed: a place may fall into a gap.
+    const misses = name === 'the other fan' ? 1 : 0;
+    check(`${what}: ${name}`, part.length >= 2 && part.filter((s) => s !== line).length <= misses, part.map((s) => (s ? 'line' : 'none')).join(' '));
   }
 }
 
+/**
+ * How much of a fan's arc has a line on it, looked at closely: all of a solid one, part of a
+ * dashed one. By the colour of the line, because in a run some fans are drawn whether or not
+ * their unit is selected.
+ */
+async function shareOfArc(unit, facing, sensorKm) {
+  const places = Array.from({ length: 41 }, (_, i) => at(unit, facing - 40 + 2 * i, sensorKm));
+  await state((s, id) => s.select({ type: 'defence', id }), unit.id);
+  const png = await drawnPicture();
+  const spots = await spotsOf(places);
+  const free = await onMapAt(spots);
+  imagePage ??= await context.newPage();
+  const blue = await imagePage.evaluate(
+    async ([png64, at, dsf]) => {
+      const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${png64}`)).blob());
+      const g = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+      g.drawImage(bitmap, 0, 0);
+      return at.map((p) => {
+        if (!p) return false;
+        const size = 2 * dsf + 1;
+        const { data } = g.getImageData(Math.round(p.x * dsf) - dsf, Math.round(p.y * dsf) - dsf, size, size);
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i] < 130 && data[i + 1] > 100 && data[i + 2] > 170) return true;
+        }
+        return false;
+      });
+    },
+    [png, spots, Number(options.dsf)],
+  );
+  await page.bringToFront();
+  const seen = blue.filter((_, i) => free[i]);
+  return seen.length < 15 ? NaN : seen.filter(Boolean).length / seen.length;
+}
+const percent = (share) => `${(100 * share).toFixed(0)} %`;
+
+/** The wedges at a unit's icon, as the bearings they point at; seen from straight above, north up. */
+const wedges = async (unit) => {
+  await frames(3);
+  return page.evaluate(({ lon, lat }) => {
+    const { scene } = window.__sky.viewer;
+    const found = [];
+    for (let i = 0; i < scene.primitives.length; i++) {
+      const list = scene.primitives.get(i);
+      if (typeof list.get !== 'function' || typeof list.length !== 'number') continue;
+      for (let j = 0; j < list.length; j++) {
+        const o = list.get(j);
+        if (!o.show || o.image !== 'sc:mark:facing') continue;
+        const place = scene.globe.ellipsoid.cartesianToCartographic(o.position);
+        if (Math.hypot((place.longitude * 180) / Math.PI - lon, (place.latitude * 180) / Math.PI - lat) > 1e-3) continue;
+        found.push((((-o.rotation * 180) / Math.PI) % 360 + 360) % 360);
+      }
+    }
+    return found;
+  }, unit.pos);
+};
+const pointsAt = (found, bearing) => found.length === 1 && apart(found[0], bearing) < 4;
+
+/** The names written into the fans on the map. */
+const fanNamesShown = () =>
+  page.evaluate(() => {
+    const { primitives } = window.__sky.viewer.scene;
+    const found = [];
+    for (let i = 0; i < primitives.length; i++) {
+      const list = primitives.get(i);
+      if (typeof list.get !== 'function' || typeof list.length !== 'number') continue;
+      for (let j = 0; j < list.length; j++) if (list.get(j).show && /^Fan [12]$/.test(list.get(j).text)) found.push(list.get(j).text);
+    }
+    return found.sort().join(', ');
+  });
+
 const defenceNow = (id) => state((s, d) => s.scenario.value.defences.find((x) => x.id === d), id);
+const inRun = (id) => state((s, d) => (({ fan, switching }) => ({ fan, switching }))(s.sim.value.defences.find((x) => x.id === d)), id);
+const radar = () => pairs('Radar fan');
+const degrees = (deg) => `${Math.round(deg) % 360}\u00b0`;
+const fanSwitch = () => panel().getByRole('group', { name: 'Fan in use', exact: true });
+const chosenInPanel = () => fanSwitch().locator('[aria-pressed="true"]').textContent();
+const fanLine = () => panel().locator('.sc-fan-status').innerText();
+/** Whether the line under the switch comes to read `text`: a frame drawn in software can take a while. */
+const fanLineSays = (text) =>
+  page.waitForFunction((wanted) => document.querySelector('.sc-fan-status')?.innerText === wanted, text, { timeout: 15_000 }).then(
+    () => true,
+    () => false,
+  );
+const quickButton = (unit) => page.getByRole('group', { name: 'Radar fans', exact: true }).getByRole('button', { name: new RegExp(`^${unit}`) });
+/** What a quick button shows and what it says to a screen reader, once the screen has caught up. */
+const quickSays = async (unit) => {
+  await sleep(300);
+  await frames(2);
+  return { text: (await quickButton(unit).innerText()).replace(/\s+/g, ' ').trim(), label: await quickButton(unit).getAttribute('aria-label') };
+};
+
+/** The quick buttons may not lie over anything else on the screen. */
+async function fansClear(what) {
+  const over = await page.evaluate(() => {
+    const boxes = (q) => [...document.querySelectorAll(q)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+    const meet = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+    const list = boxes('.sc-fans');
+    if (list.length === 0) return ['nothing: they are not shown'];
+    return ['.sc-strip', '.sc-timeline', '.sc-topbar button', '.sc-status', '.sc-inspector', '.sc-open-inspector', '.sc-toast'].filter((q) =>
+      boxes(q).some((b) => meet(list[0], b)),
+    );
+  });
+  check(`${what}: the fan buttons cover nothing`, over.length === 0, over.join(', '));
+}
+
+/** The panel's switch is there without scrolling. */
+const switchInView = () =>
+  page.evaluate(() => {
+    const body = document.querySelector('.sc-inspector .sc-body');
+    return body.scrollTop === 0 && document.querySelector('.sc-radar-fan .sc-seg').getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom;
+  });
 
 async function fan() {
   await freshGame();
   await settle();
   const { launchers } = await state((s) => s.scenario.value);
-  /** The middle of the attack by number of rounds, as seen from a unit. */
+  /** The middle of the attack by number of rounds that a battery of this kind can hit, as seen from a unit. */
   const attackFrom = (pos) => {
     let [x, y, z] = [0, 0, 0];
-    for (const l of launchers) {
+    for (const l of launchers.filter((l) => l.kind === 'ballistic')) {
       const rounds = l.orders.reduce((sum, o) => sum + o.count, 0);
       x += rounds * Math.cos(l.pos.lat * DEG) * Math.cos(l.pos.lon * DEG);
       y += rounds * Math.cos(l.pos.lat * DEG) * Math.sin(l.pos.lon * DEG);
@@ -984,35 +1114,35 @@ async function fan() {
 
   const high = await firstOf('defences', 'highAltitude');
   await look({ north: 0, east: 0, height: 1_060_000, pitch: -90 }, high.pos);
-  check('the high-altitude battery faces the attack after a quick start', apart(high.facingDeg, attackFrom(high.pos)) < 10, `faces ${high.facingDeg.toFixed(0)}, attack at ${attackFrom(high.pos).toFixed(0)}`);
-  await checkFanDrawn('high-altitude fan, 250 km', high, { facing: high.facingDeg, sector: 120, sensorKm: 250, weaponKm: 150 });
+  check('fan 1 of the high-altitude battery faces the attack after a quick start', apart(high.facingDeg, attackFrom(high.pos)) < 20, `faces ${high.facingDeg.toFixed(0)}, attack at ${attackFrom(high.pos).toFixed(0)}`);
+  await checkFanDrawn('high-altitude fans, 250 km', high, { facing: high.facingDeg, other: high.facing2Deg, sector: 120, sensorKm: 250, weaponKm: 150 });
   await shot('20-high-altitude-fan');
 
   const long = await firstOf('defences', 'longRange');
   await look({ north: 0, east: 0, height: 680_000, pitch: -90 }, long.pos);
-  check('the long-range battery faces the attack after a quick start', apart(long.facingDeg, attackFrom(long.pos)) < 10, `faces ${long.facingDeg.toFixed(0)}, attack at ${attackFrom(long.pos).toFixed(0)}`);
-  await checkFanDrawn('long-range fan, 160 km', long, { facing: long.facingDeg, sector: 120, sensorKm: 160, weaponKm: 120 });
+  check('fan 1 of the long-range battery faces the attack after a quick start', apart(long.facingDeg, attackFrom(long.pos)) < 20, `faces ${long.facingDeg.toFixed(0)}, attack at ${attackFrom(long.pos).toFixed(0)}`);
+  await checkFanDrawn('long-range fans, 160 km', long, { facing: long.facingDeg, other: long.facing2Deg, sector: 120, sensorKm: 160, weaponKm: 120 });
   await shot('19-long-range-fan');
 
-  const radar = () => pairs('Radar fan');
-  const degrees = (deg) => `${Math.round(deg) % 360}\u00b0`;
-  check('its panel shows sector and facing', JSON.stringify(await radar()) === JSON.stringify({ Sector: '120\u00b0', Facing: degrees(long.facingDeg) }), JSON.stringify(await radar()));
+  check('its panel shows sector and facing of fan 1', (await chosenInPanel()) === 'Fan 1' && JSON.stringify(await radar()) === JSON.stringify({ Sector: '120\u00b0', Facing: degrees(long.facingDeg) }), JSON.stringify(await radar()));
+  check('and says when the chosen fan is on, and how long a change takes', (await fanLine()) === 'On when the run starts. In a run, changing takes 10 s.', await fanLine());
   check(
     'its panel says it can hit ballistic missiles only',
     JSON.stringify(await pairs('Can hit')) === JSON.stringify({ Ballistic: '45%', Cruise: 'no', Drone: 'no', Rocket: 'no' }),
     JSON.stringify(await pairs('Can hit')),
   );
 
-  // Point it somewhere clearly else, by a tap on the map.
+  // Point fan 1 somewhere clearly else, by a tap on the map.
   const bearing = wrap(long.facingDeg + 130);
   await tapButton('Face...');
-  check('Face... arms the tool', (await state((s) => s.tool.value.type)) === 'face' && /Tap the map where the radar should point/.test(await page.locator('.sc-banner').innerText()));
+  check('Face... arms the tool for fan 1', (await state((s) => s.tool.value.type)) === 'face' && /Tap the map where fan 1 should point/.test(await page.locator('.sc-banner').innerText()));
   await shot('22-face-armed');
   await tapPlace(towards(long.pos, bearing, 90_000), 'the place to look at');
   const turned = await defenceNow(long.id);
   check('the next tap turns the fan there', apart(turned.facingDeg, bearing) < 2 && (await state((s) => s.tool.value.type)) === 'none', `wanted ${bearing.toFixed(1)}, faces ${turned.facingDeg.toFixed(1)}`);
+  check('and leaves fan 2 where it was', apart(turned.facing2Deg, long.facing2Deg) < 1e-6);
   check('the panel shows the new facing', (await radar()).Facing === degrees(turned.facingDeg), (await radar()).Facing);
-  await checkFanDrawn('turned fan', long, { facing: turned.facingDeg, sector: 120, sensorKm: 160, weaponKm: 120 });
+  await checkFanDrawn('turned fan', long, { facing: turned.facingDeg, other: long.facing2Deg, sector: 120, sensorKm: 160, weaponKm: 120 });
   await tapButton('Turn left 15 degrees');
   const left = (await defenceNow(long.id)).facingDeg;
   await tapButton('Turn right 15 degrees');
@@ -1047,21 +1177,147 @@ async function fan() {
   check('and its panel has no fan to point', (await panel().getByRole('group', { name: 'Radar fan' }).count()) === 0 && (await button('Face...').count()) === 0);
   await state((s) => s.resetCatalog());
 
-  // Nothing of it works during a run.
+  // Fan 2: choose it and point it, off to the other side of fan 1.
+  await fanSwitch().getByRole('button', { name: 'Fan 2' }).tap();
+  const chosen = await defenceNow(long.id);
+  check('a tap on "Fan 2" chooses it', chosen.fan === 2 && (await chosenInPanel()) === 'Fan 2' && (await radar()).Facing === degrees(chosen.facing2Deg), `${(await radar()).Facing}`);
+  const second = wrap(right + 170);
+  await tapButton('Face...');
+  check('the banner says which fan is pointed', /Tap the map where fan 2 should point/.test(await page.locator('.sc-banner').innerText()));
+  await tapPlace(towards(long.pos, second, 90_000), 'the place for fan 2');
+  await tapButton('Turn right 15 degrees');
+  await tapButton('Turn left 15 degrees');
+  const both = await defenceNow(long.id);
+  check('Face... and the turn buttons point fan 2 and leave fan 1', apart(both.facing2Deg, second) < 2 && apart(both.facingDeg, right) < 1e-6, `fan 1 ${both.facingDeg.toFixed(0)}, fan 2 ${both.facing2Deg.toFixed(0)}`);
+  check('the pointer at the icon follows the chosen fan', pointsAt(await wedges(long), both.facing2Deg), (await wedges(long)).map((b) => b.toFixed(0)).join());
+  await checkFanDrawn('both fans, fan 2 chosen', long, { facing: both.facing2Deg, other: both.facingDeg, sector: 120, sensorKm: 160, weaponKm: 120 });
+  const solid = await shareOfArc(long, both.facing2Deg, 160);
+  const dashed = await shareOfArc(long, both.facingDeg, 160);
+  check('the chosen fan is solid and the other one dashed', solid > 0.95 && dashed > 0.2 && dashed < 0.9, `line on ${percent(solid)} and ${percent(dashed)} of the arcs`);
+  check('both are named on the map', (await fanNamesShown()) === 'Fan 1, Fan 2', await fanNamesShown());
+  await shot('30-planning-two-fans');
+
+  // Kept by saving: change both fans and the choice, then load.
+  await tapButton('Menu');
+  await tapButton('Save and load');
+  await page.getByLabel('Name to save as').fill('Two fans');
+  await tapButton('Save');
+  await tapButton('Close the menu');
+  await state((s, id) => s.select({ type: 'defence', id }), long.id);
+  await tapButton('Turn left 15 degrees');
+  await fanSwitch().getByRole('button', { name: 'Fan 1' }).tap();
+  await tapButton('Turn left 15 degrees');
+  await tapButton('Menu');
+  await tapButton('Save and load');
+  await page.locator('.sc-list li', { hasText: 'Two fans' }).getByRole('button', { name: 'Load' }).tap();
+  await settle();
+  const loaded = await defenceNow(long.id);
+  check('save and load keep both fans and the choice', loaded.fan === 2 && apart(loaded.facingDeg, both.facingDeg) < 1e-6 && apart(loaded.facing2Deg, both.facing2Deg) < 1e-6, JSON.stringify([loaded.fan, loaded.facingDeg.toFixed(0), loaded.facing2Deg.toFixed(0)]));
+  await state((s, id) => s.select({ type: 'defence', id }), long.id);
+  await fanSwitch().getByRole('button', { name: 'Fan 1' }).tap();
+  await state((s) => s.select(null));
+
+  await fanRun(long, high);
+  await fanGame(high);
+}
+
+/** Changing fans during a run, by the quick button and in the panel, and going back over it. */
+async function fanRun(long, high) {
+  const unit = await defenceNow(long.id);
+  const [one, two] = [unit.facingDeg, unit.facing2Deg];
   await tapButton('RUN');
   await until('the run', (s) => s.phase.value === 'run');
   await tapButton('Pause');
+  await state((s) => s.advance(20));
+  await look({ north: 0, east: 0, height: 680_000, pitch: -90 }, long.pos);
+
+  const units = await page.locator('.sc-fan-btn').count();
+  const first = await quickSays('Long-range battery');
+  check('one button for each battery with fans', units === (await state((s) => s.sim.value.defences.filter((d) => d.fan !== null).length)) && units >= 2, `${units} buttons`);
+  check('it says which fan is on and what a tap does', first.text === 'Fan 1 is on' && first.label === 'Long-range battery: fan 1 is on. Tap to change to fan 2', `${first.text} / ${first.label}`);
+  check('the pointer shows the fan that is on', pointsAt(await wedges(long), one));
+  const arcs = (facing) => [-0.5, -0.2, 0.2, 0.5].map((k) => at(long, facing + k * 60, 160));
+  // Nothing is selected: what changes on the map when the fan does is the quiet fan itself.
+  const spots = await spotsOf([...arcs(one), ...arcs(two)]);
+  const quietOne = await drawnPicture();
+  await shot('31-run-quick-buttons');
+  await fansClear('in a run');
+
+  await quickButton('Long-range battery').tap();
+  const started = await inRun(long.id);
+  const changing = await quickSays('Long-range battery');
+  check('one tap orders the other fan', started.fan === 2 && Math.abs(started.switching - 10) < 1e-6 && changing.text === 'Fan 2 in 10 s', `${JSON.stringify(started)}, ${changing.text}`);
+  await state((s) => s.advance(3));
+  const later = await quickSays('Long-range battery');
+  check('the button counts the seconds down', later.text === 'Fan 2 in 7 s' && later.label === 'Long-range battery: changing to fan 2, 7 s left. Tap to change back to fan 1', `${later.text} / ${later.label}`);
+  check('no pointer while the fan changes', (await wedges(long)).length === 0);
+  await shot('32-run-changing');
   await state((s, id) => s.select({ type: 'defence', id }), long.id);
-  await frames(2);
-  const buttons = (await button('Face...').count()) + (await button(/^Turn (left|right) 15 degrees$/).count());
-  const refused = await state((s, id) => s.setFacing(id, 10), long.id);
-  check('during a run the fan is shown but cannot be turned', buttons === 0 && refused === false && (await defenceNow(long.id)).facingDeg === right && (await radar()).Facing === degrees(right), `${buttons} buttons`);
+  check('the panel counts down too, at its top', (await fanLineSays('Switching: 7 s. Fan 2 is coming.')) && (await chosenInPanel()) === 'Fan 2' && (await switchInView()), await fanLine());
+  await state((s) => s.advance(1));
+  check('and goes on counting while it is open', await fanLineSays('Switching: 6 s. Fan 2 is coming.'), await fanLine());
+  check('with a side panel open the buttons make room', (await page.locator('.sc-fans').count()) === 0);
+  const dim = [await shareOfArc(long, one, 160), await shareOfArc(long, two, 160)];
+  check('while changing both fans are dashed', dim.every((share) => share > 0.2 && share < 0.9), dim.map(percent).join(' and '));
+  await shot('33-run-changing-panel');
+
+  // By the clock this time: the countdown runs with the game.
+  await tapButton('Play');
+  await until('the countdown to move', (s, id) => s.sim.value.defences.find((d) => d.id === id).switching < 5, long.id);
+  await tapButton('Pause');
+  await state((s, id) => s.advance(s.sim.value.defences.find((d) => d.id === id).switching + 2), long.id);
+  check('then the new fan is on', (await inRun(long.id)).switching === 0 && (await fanLineSays('Fan 2 is on. Changing takes 10 s.')), await fanLine());
+  check('the pointer turns to it', pointsAt(await wedges(long), two));
+  const lit = [await shareOfArc(long, two, 160), await shareOfArc(long, one, 160)];
+  check('and it is the solid one on the map', lit[0] > 0.95 && lit[1] < 0.9, lit.map(percent).join(' and '));
+  await shot('34-run-changed-panel');
+  await state((s) => s.select(null));
+  const quietTwo = await drawnPicture();
+  const free = await onMapAt(spots);
+  const moved = (await changedAt(quietOne, quietTwo, spots)).filter((_, i) => free[i]);
+  check('a fan nobody selected is drawn, and moves when the unit changes', moved.length >= 6 && moved.every(Boolean), `${moved.filter(Boolean).length} of ${moved.length} places changed`);
+
+  // Back over the change, and on again.
+  const after = await state((s) => s.sim.value.time);
+  await tapButton('Back 10 seconds');
+  await tapButton('Back 10 seconds');
+  const before = await quickSays('Long-range battery');
+  check('back in time the old fan is on again', before.text === 'Fan 1 is on' && (await inRun(long.id)).fan === 1, `${before.text} at ${(await state((s) => s.sim.value.time)).toFixed(1)} s`);
+  check('and the pointer is back', pointsAt(await wedges(long), one));
+  const quietBack = await drawnPicture();
+  const back = (await changedAt(quietOne, quietBack, spots)).filter((_, i) => free[i]);
+  check('and so is the fan on the map', back.every((changed) => !changed), `${back.filter(Boolean).length} of ${back.length} places differ`);
+  await shot('35-run-back-in-time');
+  await state((s, t) => s.advance(t - s.sim.value.time), after);
+  check('played again, the change is made again', (await quickSays('Long-range battery')).text === 'Fan 2 is on');
+
+  // Back in the panel, with its own switch.
+  await state((s, id) => s.select({ type: 'defence', id }), long.id);
+  await fanSwitch().getByRole('button', { name: 'Fan 1' }).tap();
+  check('the switch in the panel orders a change too', await fanLineSays('Switching: 10 s. Fan 1 is coming.'), await fanLine());
+  await state((s) => s.advance(11));
+  check('which comes on in its turn', await fanLineSays('Fan 1 is on. Changing takes 10 s.'), await fanLine());
+
+  // The other places the list has to fit.
+  await tapButton('Hide this panel');
+  await tapButton('Timeline');
+  await quickButton('High-altitude battery').tap();
+  await state((s) => s.advance(4));
+  check('the other battery changes by its own button', (await quickSays('High-altitude battery')).text === 'Fan 2 in 6 s' && (await inRun(high.id)).fan === 2 && (await quickSays('Long-range battery')).text === 'Fan 1 is on');
+  await fansClear('with the timeline open and a panel tucked away');
+  await shot('36-run-timeline');
+  await tapButton('Timeline');
   await state((s) => s.select(null));
   await tapButton('END');
+  check('the run leaves the plan as it was', (await defenceNow(long.id)).fan !== 2 && (await defenceNow(high.id)).fan !== 2);
+}
 
-  // A whole game with everything in it. The high-altitude battery usually gets every ballistic
-  // missile first; told to hold its fire, it leaves them to the long-range battery.
-  await state((s, id) => s.select({ type: 'defence', id }), high.id);
+/** Whole games: who may fire at what, and the line the feed has for one battery helping another. */
+async function fanGame(high) {
+  // The high-altitude battery usually gets every ballistic missile first; told to hold its
+  // fire, it leaves them to the long-range battery.
+  await freshGame();
+  await state((s, id) => s.select({ type: 'defence', id }), (await firstOf('defences', 'highAltitude')).id);
   await tapButton('Hold fire');
   await state((s) => s.select(null));
   await tapButton('RUN');
@@ -1076,6 +1332,19 @@ async function fan() {
   );
   await page.getByRole('dialog', { name: 'Report' }).waitFor();
   await tapButton('Back to planning');
+
+  // A hard attack keeps batteries busy enough to need each other.
+  await freshGame('hard');
+  await startPaused();
+  await skipUntil('one battery helping another', (_, events) => events.some((e) => e.type === 'interceptorLaunched' && e.helps), { limit: 6000 });
+  await sleep(300);
+  const help = page.locator('.sc-feed li.sc-feed-help');
+  const line = (await help.allInnerTexts()).join(' | ').replace(/\s+/g, ' ');
+  const cut = await help.evaluateAll((all) => all.some((li) => li.scrollWidth > li.clientWidth + 1 || li.firstElementChild.scrollHeight > li.firstElementChild.clientHeight + 1));
+  check('the feed says who helps whom, in one line of help, whole', (await help.count()) === 1 && /battery( \d)? helps .+battery/.test(line) && !cut, line);
+  await fansClear('in a busy run');
+  await shot('37-run-helps');
+  await tapButton('END');
 }
 
 // ---------------------------------------------------------------- going back in time

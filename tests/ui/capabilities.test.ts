@@ -104,6 +104,14 @@ describe('the sector and facing in a panel', () => {
     expect(turnedFacing({}, -15)).toBe(345);
     expect(turnedFacing({ facingDeg: 350 }, 15)).toBe(5);
   });
+
+  it('are those of the chosen fan, and so are the turns', () => {
+    const unit = { facingDeg: 10, facing2Deg: 200, fan: 2 } as const;
+    expect(fanText(spec, unit)!.facing).toBe('200\u00b0');
+    expect(turnedFacing(unit, 15)).toBe(215);
+    // A second fan with no bearing of its own looks the other way.
+    expect(turnedFacing({ facingDeg: 10, fan: 2 }, -15)).toBe(175);
+  });
 });
 
 describe('speeds on screen', () => {

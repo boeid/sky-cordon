@@ -6,6 +6,7 @@ import type { Store } from '../state/types';
 import { backHandler, closeTopLayer } from './backButton';
 import type { BackWindow } from './backButton';
 import { Coach, coachSeen } from './Coach';
+import { FanButtons } from './FanButtons';
 import { Icon } from './icons';
 import { Inspector } from './Inspector';
 import { unitLabel, THREAT_NAMES } from './labels';
@@ -158,6 +159,7 @@ export function App({ store, extras }: { store: Store; extras: UiExtras }) {
           <Icon name="back" />
         </button>
       )}
+      {!modal && phase === 'run' && !inspectorShown && <FanButtons store={store} under={inspector} />}
       {!modal && phase === 'run' && <RunStatus store={store} />}
       {!modal && phase === 'run' && <ThreatStrip store={store} />}
       {!modal && phase === 'run' && <SkipStatus store={store} />}

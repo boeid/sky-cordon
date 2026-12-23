@@ -2,7 +2,8 @@
 import type { SimEvent } from '../game';
 import { THREAT_NAMES } from './labels';
 
-export type FeedTone = 'good' | 'bad' | 'plain';
+/** 'help' is one battery standing in for another: worth knowing, never news enough to push other lines out. */
+export type FeedTone = 'good' | 'bad' | 'plain' | 'help';
 
 export interface FeedLine {
   text: string;
@@ -38,9 +39,12 @@ export function eventLine(event: SimEvent, nameOf: NameOf): FeedLine | null {
       return { text: `${nameOf(event.defenceId)} destroyed`, tone: 'bad' };
     case 'finished':
       return { text: 'Attack over', tone: 'plain' };
+    case 'interceptorLaunched':
+      return event.helps === null
+        ? null
+        : { text: `${nameOf(event.defenceId)} helps ${nameOf(event.helps)}`, tone: 'help' };
     case 'detected':
     case 'trackLost':
-    case 'interceptorLaunched':
     case 'gunBurst':
     case 'selfDestruct':
     case 'debrisLanded':
@@ -54,13 +58,28 @@ export interface FeedEntry extends FeedLine {
   time: number;
 }
 
-/** The last `limit` things worth telling, oldest first, repeats folded together. */
+/**
+ * The last `limit` things worth telling, oldest first, repeats folded together. One line of
+ * help comes on top of them: the newest, counted as often as it was said among them.
+ */
 export function feedEntries(events: readonly SimEvent[], nameOf: NameOf, limit: number): FeedEntry[] {
   const entries: FeedEntry[] = [];
+  let help: FeedEntry | null = null;
+  /** How many of the entries are newer than the line of help. */
+  let newer = 0;
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i] as SimEvent;
     const line = eventLine(event, nameOf);
     if (!line) continue;
+    if (line.tone === 'help') {
+      if (!help) {
+        help = { ...line, count: 1, time: event.time };
+        newer = entries.length;
+      } else if (help.text === line.text) {
+        help.count++;
+      }
+      continue;
+    }
     const later = entries[entries.length - 1];
     if (later && later.text === line.text) {
       later.count++;
@@ -69,5 +88,6 @@ export function feedEntries(events: readonly SimEvent[], nameOf: NameOf, limit: 
     if (entries.length === limit) break;
     entries.push({ ...line, count: 1, time: event.time });
   }
+  if (help) entries.splice(newer, 0, help);
   return entries.reverse();
 }

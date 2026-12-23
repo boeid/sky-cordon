@@ -12,6 +12,10 @@ import {
   GroundPolylineGeometry,
   GroundPolylinePrimitive,
   GroundPrimitive,
+  HeightReference,
+  LabelCollection,
+  LabelStyle,
+  HorizontalOrigin,
   Material,
   PerInstanceColorAppearance,
   PolygonGeometry,
@@ -19,13 +23,14 @@ import {
   PolylineColorAppearance,
   PolylineCollection,
   PolylineMaterialAppearance,
+  VerticalOrigin,
 } from 'cesium';
 import type { Appearance } from 'cesium';
 
-import { previewPath } from '../../game';
+import { destination, previewPath } from '../../game';
 import type { Catalog, LonLat, Scenario } from '../../game';
 import type { Coverage } from '../../state/types';
-import { circlePoints, distinctPoints, fanPoints } from './geometry';
+import { aboveHorizon, circlePoints, distinctPoints, fanPoints } from './geometry';
 import { COLOURS, toCartesian } from './kit';
 import type { Kit } from './kit';
 import type { RingRole, RingSpec } from './rings';
@@ -73,6 +78,8 @@ export interface Line {
   width: number;
   colour: Color;
   closed: boolean;
+  /** Drawn with the dashed lines, which have one colour for all. */
+  dashed?: boolean;
 }
 
 function positions(points: readonly LonLat[]): Cartesian3[] {
@@ -104,20 +111,51 @@ const RING_STYLE: Readonly<Record<RingRole, { width: number; colour: Color; alph
 
 /** A fan is drawn bolder than a plain sensor ring, and edged in dark to stand out on bright ground. */
 const FAN_STYLE = { width: 2.5, alpha: 0.9, edge: 2.5, edgeColour: Color.BLACK.withAlpha(0.55) };
+/** Where a unit nobody asked about looks: there, but quiet. */
+const WATCH_STYLE = { width: 2, alpha: 0.7, edge: 2, edgeColour: Color.BLACK.withAlpha(0.35) };
+/** A fan the radar does not look through: thin and dashed, so that it is never taken for the one that is on. */
+const OFF_STYLE = { width: 2, alpha: 0.85, dashPx: 14 };
 
-/** The ground lines of the range rings, in drawing order. */
+/** The ground lines of the range rings and fans, in drawing order. */
 export function ringLines(specs: readonly RingSpec[]): Line[] {
   return specs.flatMap((r): Line[] => {
-    const style = r.fan ? { ...RING_STYLE[r.role], ...FAN_STYLE } : RING_STYLE[r.role];
+    const points = r.fan
+      ? fanPoints(r.center, r.radiusM, r.fan.facingDeg, r.fan.sectorDeg)
+      : circlePoints(r.center, r.radiusM);
+    if (r.fan?.look === 'off') {
+      const colour = COLOURS.blue.withAlpha(OFF_STYLE.alpha);
+      return [{ points, width: OFF_STYLE.width, colour, closed: true, dashed: true }];
+    }
+    const watch = r.fan?.look === 'watch';
+    const style = !r.fan ? RING_STYLE[r.role] : { ...RING_STYLE[r.role], ...(watch ? WATCH_STYLE : FAN_STYLE) };
+    // The selected unit's lines are stronger; a quiet fan stays quiet.
+    const strong = r.selected && !watch;
     const line: Line = {
-      points: r.fan
-        ? fanPoints(r.center, r.radiusM, r.fan.facingDeg, r.fan.sectorDeg)
-        : circlePoints(r.center, r.radiusM),
-      width: r.selected ? style.width + 0.5 : style.width,
-      colour: style.colour.withAlpha(r.selected ? 1 : style.alpha),
+      points,
+      width: strong ? style.width + 0.5 : style.width,
+      colour: style.colour.withAlpha(strong ? 1 : style.alpha),
       closed: true,
     };
-    return r.fan ? [{ ...line, width: line.width + FAN_STYLE.edge, colour: FAN_STYLE.edgeColour }, line] : [line];
+    if (!r.fan) return [line];
+    const edge = watch ? WATCH_STYLE : FAN_STYLE;
+    return [{ ...line, width: line.width + edge.edge, colour: edge.edgeColour }, line];
+  });
+}
+
+export interface FanName {
+  text: string;
+  pos: LonLat;
+  on: boolean;
+}
+
+/** "Fan 1" and "Fan 2", each in its own fan of the selected unit. */
+export function fanNames(specs: readonly RingSpec[]): FanName[] {
+  return specs.flatMap((r) => {
+    if (!r.selected || !r.fan) return [];
+    const on = r.fan.look === 'on';
+    // Not the same way out for both, so that two fans pointed alike keep both names readable.
+    const out = r.fan.number === 1 ? 0.68 : 0.52;
+    return [{ text: `Fan ${r.fan.number}`, pos: destination(r.center, r.fan.facingDeg, r.radiusM * out), on }];
   });
 }
 
@@ -131,6 +169,8 @@ interface Arc {
 
 export class PlanOverlays {
   private readonly rings: Swapped;
+  private readonly dashes: Swapped;
+  private readonly names: LabelCollection;
   private readonly routes: Swapped;
   private readonly fill: Swapped;
   private readonly edge: Swapped;
@@ -145,18 +185,44 @@ export class PlanOverlays {
 
   constructor(private readonly kit: Kit) {
     this.rings = new Swapped(kit);
+    this.dashes = new Swapped(kit);
+    this.names = kit.viewer.scene.primitives.add(new LabelCollection({ scene: kit.viewer.scene })) as LabelCollection;
     this.fill = new Swapped(kit);
     this.edge = new Swapped(kit);
     this.routes = new Swapped(kit);
     this.arcLines = kit.viewer.scene.primitives.add(new PolylineCollection()) as PolylineCollection;
   }
 
-  setRings(specs: readonly RingSpec[]): void {
-    const key = ringKey(specs);
+  /** `names` writes "Fan 1" and "Fan 2" into the selected unit's fans. */
+  setRings(specs: readonly RingSpec[], names: boolean): void {
+    const key = `${names ? 1 : 0}${ringKey(specs)}`;
     if (key === this.ringsDrawn) return;
     this.ringsDrawn = key;
     const lines = ringLines(specs);
-    this.rings.set(groundLines(lines, new PolylineColorAppearance()));
+    this.rings.set(groundLines(lines.filter((l) => !l.dashed), new PolylineColorAppearance()));
+    const dashed = new PolylineMaterialAppearance({
+      material: Material.fromType('PolylineDash', {
+        color: COLOURS.blue.withAlpha(OFF_STYLE.alpha),
+        dashLength: OFF_STYLE.dashPx,
+      }),
+    });
+    this.dashes.set(groundLines(lines.filter((l) => l.dashed), dashed));
+    this.names.removeAll();
+    for (const name of names ? fanNames(specs) : []) {
+      this.names.add({
+        position: toCartesian(name.pos.lon, name.pos.lat, 0),
+        text: name.text,
+        heightReference: HeightReference.CLAMP_TO_GROUND,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        font: name.on ? '700 13px system-ui, sans-serif' : '500 12px system-ui, sans-serif',
+        style: LabelStyle.FILL_AND_OUTLINE,
+        fillColor: name.on ? Color.WHITE : COLOURS.otherFan,
+        outlineColor: Color.BLACK,
+        outlineWidth: 3,
+        horizontalOrigin: HorizontalOrigin.CENTER,
+        verticalOrigin: VerticalOrigin.CENTER,
+      });
+    }
   }
 
   /** `only` limits the lines to one launcher; null draws every order. */
@@ -236,7 +302,14 @@ export class PlanOverlays {
   }
 
   update(now: number): void {
+    const camera = this.kit.viewer.camera.positionWC;
+    // Without a depth test a name would show through the globe.
+    for (let i = 0; i < this.names.length; i++) {
+      const name = this.names.get(i);
+      name.show = aboveHorizon(camera, name.position);
+    }
     this.rings.update();
+    this.dashes.update();
     this.routes.update();
     this.fill.update();
     this.edge.update();
@@ -249,6 +322,8 @@ export class PlanOverlays {
 
   destroy(): void {
     this.rings.set(null);
+    this.dashes.set(null);
+    this.kit.viewer.scene.primitives.remove(this.names);
     this.routes.set(null);
     this.fill.set(null);
     this.edge.set(null);

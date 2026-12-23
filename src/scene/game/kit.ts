@@ -14,6 +14,8 @@ export const COLOURS = {
   gunfire: Color.fromCssColorString('#ffe27a'),
   coverage: Color.fromCssColorString('#5dffc4'),
   ring: Color.fromCssColorString('#ffb35c'),
+  /** The name of the fan that is not on. */
+  otherFan: Color.fromCssColorString('#bcd6f0'),
 } as const;
 
 /** Icons stay readable close up and do not swamp the map from far away. */

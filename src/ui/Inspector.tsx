@@ -2,11 +2,20 @@
 import type { ComponentChildren } from 'preact';
 
 import { displayUnit, getCatalogValue, toDisplayValue } from '../game';
-import type { CatalogField, DefenceSpec, ScenarioDefence, ScenarioLauncher, ScenarioSite, StrikeOrder } from '../game';
+import type {
+  CatalogField,
+  DefenceSpec,
+  FanNumber,
+  ScenarioDefence,
+  ScenarioLauncher,
+  ScenarioSite,
+  StrikeOrder,
+} from '../game';
 import type { Store } from '../state/types';
 import { TURN_STEP_DEG, canHit, fanText, speedText, turnedFacing } from './capabilities';
 import { Segmented, Stepper } from './controls';
 import { PANEL_SPEED_STEP_KMH, speedField, stepEntry, stepValue, typedEntry } from './editorValues';
+import { fanStatus, secondsLeft } from './fans';
 import { formatNumber, formatTimeLeft } from './format';
 import { useRunFrame } from './hooks';
 import { Icon, ThreatIcon, UnitIcon } from './icons';
@@ -201,24 +210,55 @@ function CanHitList({ weapon }: { weapon: NonNullable<DefenceSpec['weapon']> }) 
   );
 }
 
-/** The sector and facing of a radar that sees a fan, and, while planning, the ways to point it. */
+const FANS: readonly { value: FanNumber; text: string }[] = [
+  { value: 1, text: 'Fan 1' },
+  { value: 2, text: 'Fan 2' },
+];
+
+/**
+ * The two fans of a radar that sees a fan: which one is chosen or on, the sector and facing of
+ * that one and, while planning, the ways to point it. In a run `fan`, `switching` and `alive`
+ * are the run's. They come as plain values: the run changes its units in place, and the same
+ * object handed down again would not be drawn again.
+ */
 function RadarFan({
   store,
   unit,
-  text,
+  spec,
+  fan,
+  switching,
+  alive,
 }: {
   store: Store;
   unit: ScenarioDefence;
-  text: { sector: string; facing: string };
+  spec: DefenceSpec;
+  fan: FanNumber;
+  /** Null while planning. */
+  switching: number | null;
+  alive: boolean;
 }) {
+  const planning = store.phase.value === 'plan';
+  const text = fanText(spec, { ...unit, fan });
+  if (!text) return null;
+  const changing = switching !== null && secondsLeft(switching) > 0;
   const turn = (byDeg: number): void => {
     // The unit as it is now: two quick taps turn it twice.
     const now = store.scenario.peek().defences.find((d) => d.id === unit.id);
     if (now) store.setFacing(unit.id, turnedFacing(now, byDeg));
   };
   return (
-    <div class="sc-radar-fan" role="group" aria-label="Radar fan">
+    <div class={`sc-radar-fan${changing ? ' sc-changing' : ''}`} role="group" aria-label="Radar fan">
       <h3>Radar fan</h3>
+      {alive && (
+        <>
+          <Segmented label="Fan in use" value={fan} options={FANS} onPick={(next) => store.setFan(unit.id, next)} />
+          <p class="sc-fan-status" role="status">
+            {switching !== null
+              ? fanStatus(fan, switching, spec.fanSwitchS)
+              : `On when the run starts. In a run, changing takes ${spec.fanSwitchS} s.`}
+          </p>
+        </>
+      )}
       <dl class="sc-pairs">
         <div>
           <dt>Sector</dt>
@@ -229,7 +269,7 @@ function RadarFan({
           <dd>{text.facing}</dd>
         </div>
       </dl>
-      {store.phase.value === 'plan' && (
+      {planning && (
         <div class="sc-row">
           <button
             type="button"
@@ -274,7 +314,16 @@ function DefenceDetails({ store, onCollapse, onEditNumbers, unit }: Details & { 
   const shown = store.coverage.value;
   const height = shown?.defenceId === unit.id ? shown.heightM : null;
   const weapon = spec.weapon;
-  const fan = fanText(spec, unit);
+  const radarFan = fanText(spec, unit) && (
+    <RadarFan
+      store={store}
+      unit={unit}
+      spec={spec}
+      fan={live?.fan ?? unit.fan ?? 1}
+      switching={live?.switching ?? null}
+      alive={live?.alive ?? true}
+    />
+  );
   // Only while planning, and only for a battery that fires interceptors.
   const speed = phase === 'plan' ? speedField('defence', unit.kind) : null;
   const edit = (): void => onEditNumbers({ group: 'defence', kind: unit.kind });
@@ -288,8 +337,9 @@ function DefenceDetails({ store, onCollapse, onEditNumbers, unit }: Details & { 
       actions={phase === 'plan' && <EditButtons store={store} id={unit.id} />}
     >
       {live && !live.alive && <p class="sc-bad">Destroyed</p>}
+      {/* First: on a small phone the switch, and the buttons that point a fan, are then there without scrolling. */}
+      {radarFan}
       {weapon && <CanHitList weapon={weapon} />}
-      {fan && <RadarFan store={store} unit={unit} text={fan} />}
       {speed && <SpeedSetting store={store} field={speed} onEdit={edit} />}
       {weapon && phase !== 'report' && (
         <Segmented

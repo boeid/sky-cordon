@@ -17,7 +17,7 @@ import { createKit } from './kit';
 import { PlanOverlays } from './overlays';
 import { hitRadius, pickNearest } from './pick';
 import type { PickCandidate } from './pick';
-import { ringSpecs } from './rings';
+import { fanKey, ringSpecs } from './rings';
 import { UnitsLayer } from './units';
 
 /** Destroyed sites and defences of the run. */
@@ -55,6 +55,7 @@ export function attachGameScene(viewer: Viewer, store: Store): () => void {
   });
 
   let dead = new Set<string>();
+  let fans = '';
   let frame = -1;
 
   // A seek or rewind: nothing that was under way may stay on screen. Subscribers run at
@@ -74,10 +75,13 @@ export function attachGameScene(viewer: Viewer, store: Store): () => void {
     const selection = store.selection.peek();
     const settings = store.settings.peek();
     const selectedId = selection && selection.type !== 'threat' ? String(selection.id) : null;
-    units.sync({ scenario, catalog, selection, labels: settings.labels, dead });
+    const defences = store.sim.peek()?.defences ?? null;
+    units.sync({ scenario, catalog, selection, labels: settings.labels, dead, fans: defences });
     // A coverage shape is only readable without the rings of everything else.
     const ranges = store.coverage.peek() ? 'selected' : settings.ranges;
-    overlays.setRings(ringSpecs(scenario, catalog, selectedId, ranges));
+    // During a run the player has to see where every fan unit looks, asked about or not.
+    const now = defences && { defences, watch: store.phase.peek() === 'run' };
+    overlays.setRings(ringSpecs(scenario, catalog, selectedId, ranges, now), settings.labels);
     // Once the run is on, only the selected launcher keeps its lines.
     const only = store.phase.peek() === 'plan' ? undefined : selectedId;
     overlays.setOrders(scenario, catalog, selectedId, only);
@@ -94,6 +98,12 @@ export function attachGameScene(viewer: Viewer, store: Store): () => void {
       const next = deadUnits(run);
       if (next.size !== dead.size || [...next].some((id) => !dead.has(id))) {
         dead = next;
+        stale = true;
+      }
+      // A change of fan, its end, or either undone by going back in time.
+      const looks = fanKey(run?.defences ?? []);
+      if (looks !== fans) {
+        fans = looks;
         stale = true;
       }
     }
