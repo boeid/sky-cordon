@@ -96,7 +96,8 @@ export class StandsLayer {
     for (const { id, pos } of defences) {
       const live = run?.find((d) => d.id === id) ?? null;
       const places = live ? live.stands.map((s) => s.pos) : (stands.get(id) ?? []);
-      if (places.length === 0) continue;
+      // One alone is at the battery itself, whose symbol stands for it.
+      if (places.length < 2) continue;
       let battery = before.get(id);
       const same =
         battery !== undefined &&

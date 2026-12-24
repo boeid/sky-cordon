@@ -202,6 +202,20 @@ describe('a run', () => {
     expect(placeOf(store, id)).toEqual(shore(at(0.1)));
   });
 
+  it('does not wait for the heights around a battery that is gone', async () => {
+    const { store, asked } = slow();
+    const gone = battery(store, at(200, 270));
+    enemy(store);
+    const id = battery(store);
+    store.removeUnit(gone);
+    await asked[1]!.come();
+    let started = false;
+    void store.startRun().then((ok) => (started = ok));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(started).toBe(true);
+    expect(inRun(store, id)).toEqual(shore(HOME));
+  });
+
   it('does not wait for long: its own heights tell them then, for good', async () => {
     vi.useFakeTimers();
     const { store, asked } = slow();

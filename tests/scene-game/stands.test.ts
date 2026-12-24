@@ -22,9 +22,8 @@ describe('when a launcher is drawn', () => {
     expect((1200 * scale * 1.35) / (showDistance(scale) - 1200)).toBeLessThan(34);
   });
 
-  it('shows with the others of its battery when it stands nearer, and never when it is alone at the battery', () => {
+  it('shows with the others of its battery when it stands nearer', () => {
     expect([17, 20, 23].map((px) => standOpacity(px, 600))).toEqual([0, 0.5, 1]);
-    expect(standOpacity(0, 0)).toBe(0);
   });
 });
 
@@ -86,6 +85,16 @@ describe('the launchers on the map', () => {
     layer.sync([], null, new Map(), null);
     layer.update();
     expect(shown()).toEqual([]);
+  });
+
+  it('have no symbols when there is only one: it is at the battery', () => {
+    const { layer, billboards } = map();
+    const d = battery('d');
+    for (const count of [1, 2]) {
+      layer.sync([d], null, new Map([['d', ring(HOME, count)]]), 'd');
+      layer.update();
+      expect(billboards()).toHaveLength(count === 1 ? 0 : 2);
+    }
   });
 
   it('stay the same symbols when a run starts and ends', () => {

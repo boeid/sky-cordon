@@ -17,7 +17,7 @@ const SOLID_PX = 46;
  * together with those on it.
  */
 export function standOpacity(px: number, awayM: number): number {
-  const onRing = (px * STAND_RING_M) / Math.max(1, awayM);
+  const onRing = (px * STAND_RING_M) / awayM;
   return Math.min(1, Math.max(0, (onRing - SHOW_PX) / (SOLID_PX - SHOW_PX)));
 }
 

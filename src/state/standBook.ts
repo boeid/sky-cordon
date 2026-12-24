@@ -59,9 +59,10 @@ export class StandBook {
     if (now.size !== before.size || [...now].some(([id, places]) => before.get(id) !== places)) this.places.value = now;
   }
 
-  /** Resolves when all are known, or after this long. */
+  /** Resolves when the places of all batteries now in the plan are known, or after this long. */
   async ready(withinMs: number): Promise<void> {
-    if (this.loads.size === 0) return;
+    const waiting = (): boolean => this.batteries.some((b) => !this.known.has(b.key));
+    if (!waiting()) return;
     let late = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const limit = new Promise<void>((resolve) => {
@@ -70,7 +71,7 @@ export class StandBook {
         resolve();
       }, withinMs);
     });
-    while (this.loads.size > 0 && !late) await Promise.race([limit, ...this.loads]);
+    while (waiting() && !late) await Promise.race([limit, ...this.loads]);
     clearTimeout(timer);
   }
 
