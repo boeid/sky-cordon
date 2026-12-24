@@ -396,7 +396,11 @@ async function inspectors() {
   await tapButton('Hide');
 
   const launcher = await state((s) => s.scenario.value.launchers.find((l) => l.kind === 'rocket') ?? s.scenario.value.launchers[0]);
-  await state((s) => s.fitScenario());
+  // On a narrow screen the panel would cover the launcher.
+  await state((s) => {
+    s.select(null);
+    s.fitScenario();
+  });
   await settle();
   await tapPlace(launcher.pos, 'the launcher');
   check('the tapped launcher is selected', await state((s, id) => s.selection.value?.id === id, launcher.id), await state((s) => JSON.stringify(s.selection.value)));
