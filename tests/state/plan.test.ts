@@ -338,6 +338,15 @@ describe('the previous plan', () => {
     h.store.loadSaved(PREVIOUS_PLAN);
     expect(name()).toBe('Mine');
 
+    // Also when the same plan was saved without any numbers.
+    h.store.deleteSaved(PREVIOUS_PLAN);
+    const bare = STORAGE_KEYS.savePrefix + 'b';
+    const { catalog: _, ...plan } = JSON.parse(h.storage.map.get(bare)!) as Record<string, unknown>;
+    h.storage.map.set(bare, JSON.stringify(plan));
+    h.store.loadSaved('a');
+    h.store.loadSaved(PREVIOUS_PLAN);
+    expect(name()).toBe('Mine');
+
     // Plans that were saved with numbers of their own can be changed for each other without it.
     h.store.deleteSaved(PREVIOUS_PLAN);
     h.store.saveScenario('c');

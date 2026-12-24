@@ -3,8 +3,8 @@ import type { StorageLike } from '../state/types';
 
 /** When localStorage was last written to. It reaches the disk together with the values. */
 const STAMP_KEY = 'skycordon.stamp';
-/** The game does not start later than this because the journal is slow. */
-const OPEN_LIMIT_MS = 2000;
+/** The game does not start later than this because the journal is slow. Starting without it can lose work. */
+const OPEN_LIMIT_MS = 5000;
 
 export interface Write {
   /** Later writes have higher ones. */
@@ -15,8 +15,8 @@ export interface Write {
 
 /** A second place for every write, which has it on the disk within moments. */
 export interface Journal {
-  /** The last write of each key, as it was at the start. */
-  readonly writes: ReadonlyMap<string, Write>;
+  /** The last write of each key, where it is later than `stamp`, in their order. */
+  since(stamp: number): Promise<(readonly [string, Write])[]>;
   /** Does not wait. May throw. */
   put(key: string, write: Write): void;
 }
@@ -34,11 +34,18 @@ export async function keptStorage(
 ): Promise<StorageLike> {
   if (local.temporary) return local;
   const lastStamp = (): number => Number(local.getItem(STAMP_KEY)) || 0;
-  let put: Journal['put'] | null = null;
-  try {
-    const journal = await within(OPEN_LIMIT_MS, open());
+  const opening = open();
+  // One that opens late gets what was written until then.
+  let put: Journal['put'] = (key, write) => {
+    opening.then((journal) => journal.put(key, write)).catch(() => undefined);
+  };
+  const missed = opening.then((journal) => {
+    // From now on at once: every moment counts when the app is killed.
     ({ put } = journal);
-    restore(local, journal.writes, lastStamp());
+    return journal.since(lastStamp());
+  });
+  try {
+    restore(local, await within(OPEN_LIMIT_MS, missed));
   } catch {
     // Without a journal, or with no room for all of it, localStorage alone has to do.
   }
@@ -48,7 +55,7 @@ export async function keptStorage(
       // it, and always above the last one, also when the clock was put back.
       const stamp = Math.max(lastStamp() + 1, now());
       local.setItem(STAMP_KEY, String(stamp));
-      put?.(key, { stamp, value });
+      put(key, { stamp, value });
     } catch {
       // localStorage has it.
     }
@@ -66,14 +73,19 @@ export async function keptStorage(
   };
 }
 
-/** Makes the writes that are newer than `had` once more, in their order. */
-function restore(local: StorageLike, writes: Journal['writes'], had: number): void {
-  const missed = [...writes].filter(([, write]) => write.stamp > had).sort(([, a], [, b]) => a.stamp - b.stamp);
-  for (const [key, { stamp, value }] of missed) {
+/** Makes the writes that localStorage has missed once more. */
+function restore(local: StorageLike, missed: Awaited<ReturnType<Journal['since']>>): void {
+  const last = missed.at(-1);
+  if (!last) return;
+  // What makes room comes first: when they all fit in the end, each fits on the way.
+  const growth = ([key, { value }]: (typeof missed)[number]): number =>
+    (value?.length ?? 0) - (local.getItem(key)?.length ?? 0);
+  for (const [key, { value }] of [...missed].sort((a, b) => growth(a) - growth(b))) {
     if (value === null) local.removeItem(key);
     else local.setItem(key, value);
-    local.setItem(STAMP_KEY, String(stamp));
   }
+  // Last, so that a start that is cut short is done again.
+  local.setItem(STAMP_KEY, String(last[1].stamp));
 }
 
 async function within<T>(ms: number, work: Promise<T>): Promise<T> {
@@ -89,16 +101,20 @@ async function within<T>(ms: number, work: Promise<T>): Promise<T> {
 }
 
 const WRITES = 'writes';
+const BY_STAMP = 'stamp';
 
 /** The journal in IndexedDB. */
 async function openJournal(): Promise<Journal> {
   const opening = indexedDB.open('skycordon', 1);
-  opening.onupgradeneeded = () => void opening.result.createObjectStore(WRITES);
+  opening.onupgradeneeded = () => void opening.result.createObjectStore(WRITES).createIndex(BY_STAMP, 'stamp');
   const db = await done(opening);
-  const store = db.transaction(WRITES).objectStore(WRITES);
-  const [keys, writes] = await Promise.all([done(store.getAllKeys()), done<Write[]>(store.getAll())]);
   return {
-    writes: new Map(keys.map((key, i) => [String(key), writes[i] as Write])),
+    async since(stamp) {
+      const index = db.transaction(WRITES).objectStore(WRITES).index(BY_STAMP);
+      const later = IDBKeyRange.lowerBound(stamp, true);
+      const [keys, writes] = await Promise.all([done(index.getAllKeys(later)), done<Write[]>(index.getAll(later))]);
+      return keys.map((key, i) => [String(key), writes[i] as Write]);
+    },
     put(key, write) {
       const transaction = db.transaction(WRITES, 'readwrite');
       transaction.objectStore(WRITES).put(write, key);

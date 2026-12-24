@@ -6,21 +6,30 @@ import { memoryStorage } from '../src/app/safeStorage';
 import type { StorageLike } from '../src/state/types';
 
 /** A phone: localStorage reaches its disk only when `flush` says so, the journal at once. */
-function phone() {
+function phone(roomFor = Infinity) {
   let disk = new Map<string, string>();
   let page = new Map<string, string>();
   const journal = new Map<string, Write>();
   let time = 1_000_000;
   const local: StorageLike = {
     getItem: (key) => page.get(key) ?? null,
-    setItem: (key, value) => void page.set(key, value),
+    setItem(key, value) {
+      const next = new Map(page).set(key, value);
+      if ([...next].flat().join('').length > roomFor) throw new Error('quota');
+      page = next;
+    },
     removeItem: (key) => void page.delete(key),
   };
   const openJournal = (): Promise<Journal> =>
-    Promise.resolve({ writes: new Map(journal), put: (key, write) => void journal.set(key, write) });
+    Promise.resolve({
+      since: (stamp) =>
+        Promise.resolve([...journal].filter(([, w]) => w.stamp > stamp).sort(([, a], [, b]) => a.stamp - b.stamp)),
+      put: (key, write) => void journal.set(key, write),
+    });
   return {
     local,
     journal,
+    openJournal,
     start: (open = openJournal): Promise<StorageLike> => keptStorage(local, open, () => time++),
     flush: () => void (disk = new Map(page)),
     kill: () => void (page = new Map(disk)),
@@ -49,6 +58,13 @@ describe('storage that survives a killed app', () => {
     const second = await p.start();
     expect(second.getItem('plan')).toBe('new');
     expect(p.values()).toEqual({ plan: 'new', save: 'Doha' });
+  });
+
+  it('puts a write into the journal at once', async () => {
+    const p = phone();
+    const storage = await p.start();
+    storage.setItem('plan', '1');
+    expect(p.journal.get('plan')?.value).toBe('1');
   });
 
   it('has it also when the app is killed again before anything has reached the disk', async () => {
@@ -112,6 +128,39 @@ describe('storage that survives a killed app', () => {
   });
 });
 
+describe('putting back', () => {
+  it('needs no more room than there was', async () => {
+    const p = phone(42); // of which 22 for the stamp
+    const first = await p.start();
+    first.setItem('a', 'long value');
+    p.flush();
+    first.setItem('a', '');
+    first.setItem('b', 'long value');
+    first.setItem('a', 'x');
+    p.kill();
+    await p.start();
+    expect(p.values()).toEqual({ a: 'x', b: 'long value' });
+  });
+
+  it('is done again when it was cut short', async () => {
+    const p = phone();
+    const first = await p.start();
+    first.setItem('a', '1');
+    first.setItem('b', '22');
+    p.kill();
+    const { setItem } = p.local;
+    p.local.setItem = (key, value) => {
+      if (key === 'b') throw new Error('killed');
+      setItem(key, value);
+    };
+    await p.start();
+    p.flush();
+    p.local.setItem = setItem;
+    await p.start();
+    expect(p.values()).toEqual({ a: '1', b: '22' });
+  });
+});
+
 describe('without a journal', () => {
   it('is the plain storage when it cannot be opened or fails later', async () => {
     const p = phone();
@@ -122,7 +171,7 @@ describe('without a journal', () => {
     expect(p.values()).toEqual({ plan: '1' });
     const failing = await p.start(() =>
       Promise.resolve({
-        writes: new Map(),
+        since: () => Promise.resolve([]),
         put: () => {
           throw new Error('closed');
         },
@@ -132,13 +181,21 @@ describe('without a journal', () => {
     expect(failing.getItem('plan')).toBe('2');
   });
 
-  it('does not hold up the start for longer than two seconds', async () => {
+  it('does not hold up the start for longer than five seconds, and one that comes later has all that was written', async () => {
     vi.useFakeTimers();
     const p = phone();
-    const starting = p.start(() => new Promise(() => undefined));
-    await vi.advanceTimersByTimeAsync(2000);
-    (await starting).setItem('plan', '1');
-    expect(p.values()).toEqual({ plan: '1' });
+    (await p.start()).setItem('plan', 'old');
+    p.kill();
+    const starting = p.start(() => new Promise((resolve) => setTimeout(() => resolve(p.openJournal()), 6000)));
+    await vi.advanceTimersByTimeAsync(5000);
+    const storage = await starting;
+    storage.setItem('plan', '1');
+    storage.setItem('save', '1');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(p.values()).toEqual({ plan: '1', save: '1' });
+    p.kill();
+    await p.start();
+    expect(p.values()).toEqual({ plan: '1', save: '1' });
   });
 
   it('leaves storage in memory as it is', async () => {

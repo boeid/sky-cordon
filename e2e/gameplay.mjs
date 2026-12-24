@@ -2080,6 +2080,27 @@ async function plans() {
   check('and the camera has been brought to them', unseen.length === 0 && height < 200_000, `${(height / 1000).toFixed(0)} km up; not in view: ${unseen.join() || 'none'}`);
   await shot('41-plans-after-reload');
 
+  // Someone who already looks around at the start is left there, however late the ground heights come.
+  let open;
+  const gate = new Promise((resolve) => (open = resolve));
+  let held = 0;
+  await page.route('**/terrain/*/*/*', async (route) => {
+    held++;
+    await gate;
+    await route.fallback();
+  });
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 30_000 });
+  if (!(await waitForHook(page, failures))) throw new Error('the app did not start again');
+  await page.mouse.move(Number(options.width) / 2, Number(options.height) / 2);
+  await page.mouse.wheel(0, -300);
+  await sleep(1500);
+  const waited = held > 0 && (await state((s) => s.cameraCommand.value === null));
+  open();
+  await sleep(1500);
+  check('a player who moves the globe at the start is not taken away', waited && (await state((s) => s.cameraCommand.value === null)), `${held} tiles held back`);
+  await state((s) => s.fitScenario());
+  await settle();
+
   await tapButton('Save the plan');
   const field = page.getByLabel('Name to save as');
   const name = await field.inputValue();
