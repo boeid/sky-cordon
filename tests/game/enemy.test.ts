@@ -31,13 +31,9 @@ const sites = [site('a'), site('b', at(6, 90), 'airfield'), site('c', at(5, 315)
 const attack = (difficulty: Difficulty, seed: number, kinds?: readonly ThreatKind[], terrain: HeightField = flat) =>
   generateAttack(scenario({ seed, sites }), difficulty, terrain, undefined, kinds);
 
-/** What the waves of an attack weigh, by the table. */
-function weight(s: Scenario): number {
-  return s.launchers.reduce((sum, l) => {
-    const wave = LIMITED_ATTACK.waves[l.kind];
-    return sum + (wave.weight * l.orders[0]!.count) / wave.count;
-  }, 0);
-}
+/** How much of a whole attack these launchers are, by the table. */
+const part = (launchers: readonly ScenarioLauncher[], difficulty: Difficulty): number =>
+  launchers.reduce((sum, l) => sum + l.orders[0]!.count / LIMITED_ATTACK.alone[difficulty][l.kind], 0);
 
 /** Seconds after the start at which each round of an attack lands, as the rules fly it. */
 function landings(s: Scenario): number[] {
@@ -81,36 +77,43 @@ describe('an attack with every kind', () => {
 });
 
 describe('an attack limited to some kinds', () => {
-  it('sends only those, and every one of them on medium and hard', () => {
+  it('sends only those, and every one of them', () => {
     for (const kinds of LIMITS) {
       for (const difficulty of DIFFICULTIES) {
         const made = attack(difficulty, 3, kinds);
-        const sent = new Set(made.launchers.map((l) => l.kind));
-        expect([...sent].filter((k) => !kinds.includes(k))).toEqual([]);
-        expect(made.launchers.length).toBeGreaterThan(0);
+        expect(new Set(made.launchers.map((l) => l.kind))).toEqual(new Set(kinds));
         expect(validateScenario(made)).toEqual([]);
-        if (difficulty !== 'easy') expect(sent.size).toBe(kinds.length);
       }
     }
   });
 
-  it('is about as heavy as the full one', () => {
+  it('is a whole attack, by the table', () => {
     for (const difficulty of DIFFICULTIES) {
-      const full = weight(attack(difficulty, 3));
+      const full = attack(difficulty, 3).launchers;
       for (const kinds of LIMITS) {
-        // To half a round of the heaviest kind.
-        expect(Math.abs(weight(attack(difficulty, 3, kinds)) - full)).toBeLessThanOrEqual(0.5);
+        const sent = part(attack(difficulty, 3, kinds).launchers, difficulty);
+        // To half a round of the kind that counts most.
+        const half = 0.5 / Math.min(...kinds.map((kind) => LIMITED_ATTACK.alone[difficulty][kind]));
+        expect(sent).toBeGreaterThanOrEqual(1 - half - 1e-9);
+        // More only where the waves that stay are more, or where easy has no waves of a kind: some come all the same.
+        const stay = part(full.filter((l) => kinds.includes(l.kind)), difficulty);
+        const extra = difficulty === 'easy' ? 1 / 3 : 0;
+        expect(sent).toBeLessThanOrEqual(Math.max(stay, 1 + half) + extra + 1e-9);
       }
     }
   });
 
   it('keeps the waves of the allowed kinds and makes up the others', () => {
     const sent = (s: Scenario): string => s.launchers.map((l) => `${l.kind} ${l.orders[0]!.count}`).join(', ');
-    expect(sent(attack('medium', 1, ['ballistic']))).toBe('ballistic 3, ballistic 3, ballistic 3, ballistic 3, ballistic 2');
+    expect(sent(attack('medium', 1, ['ballistic']))).toBe('ballistic 3, ballistic 3, ballistic 3, ballistic 1');
+    expect(sent(attack('hard', 1, ['ballistic']))).toBe('ballistic 3, ballistic 3, ballistic 3, ballistic 3, ballistic 3');
     expect(sent(attack('easy', 1, ['ballistic']))).toBe('ballistic 3');
-    expect(sent(attack('easy', 1, ['drone', 'rocket']))).toBe('drone 6, drone 6, rocket 10, drone 2');
+    expect(sent(attack('easy', 1, ['drone', 'rocket']))).toBe('drone 6, drone 6, rocket 4');
     expect(sent(attack('medium', 1, ['ballistic', 'cruise']))).toBe(
-      'cruise 3, ballistic 3, cruise 3, ballistic 3, cruise 3, cruise 3',
+      'cruise 3, ballistic 3, cruise 3, cruise 3, ballistic 3, cruise 3, ballistic 1, cruise 2',
+    );
+    expect(sent(attack('hard', 1, ['drone', 'rocket']))).toBe(
+      'drone 6, drone 6, rocket 10, rocket 10, drone 6, drone 6, rocket 10, rocket 6, drone 6',
     );
   });
 
@@ -235,7 +238,7 @@ describe('the ballistic missiles of a limited attack', () => {
       const wide = [site('a'), site('b', destination(HOME, 70, apartKm * 1000))];
       for (const seed of SEEDS.slice(0, 10)) {
         const made = generateAttack(scenario({ seed, sites: wide }), 'hard', flat, undefined, ['ballistic']);
-        expect(made.launchers).toHaveLength(8);
+        expect(made.launchers).toHaveLength(5);
         expect(validateScenario(made)).toEqual([]);
         const aims = made.launchers.map((l) => {
           const target: LonLat = wide.find((s) => s.id === l.orders[0]!.targetId)!.pos;
@@ -252,7 +255,7 @@ describe('the ballistic missiles of a limited attack', () => {
       const ballistic = { ...CATALOG.launchers.ballistic, minReachKm: reachKm, maxReachKm: reachKm };
       const catalog: Catalog = { ...CATALOG, launchers: { ...CATALOG.launchers, ballistic } };
       const made = generateAttack(scenario({ seed: 1, sites }), 'hard', flat, catalog, ['ballistic']);
-      expect(made.launchers).toHaveLength(8);
+      expect(made.launchers).toHaveLength(5);
       expect(validateScenario(made, catalog)).toEqual([]);
     }
   });

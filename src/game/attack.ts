@@ -43,16 +43,23 @@ export function enemyKinds(list: unknown): ThreatKind[] {
 }
 
 /**
- * All that tunes an attack limited to some kinds of weapon. Its waves of the allowed kinds stay;
- * what the others would have sent is made up, by weight, with waves of the allowed kinds in turn.
- * `count` rounds weigh `weight` (above 0), so a smaller wave weighs its share.
+ * All that tunes an attack limited to some kinds of weapon. Its waves of the allowed kinds stay, and
+ * more waves of these kinds in turn make up for the others, until the attack is whole: where 12
+ * rounds of a kind alone are a whole attack, each of them is a twelfth.
  */
 export const LIMITED_ATTACK = {
+  /** How many rounds of one kind, with nothing else, are a whole attack. */
+  alone: {
+    easy: { ballistic: 3, cruise: 8, drone: 18, rocket: 12 },
+    medium: { ballistic: 10, cruise: 48, drone: 60, rocket: 40 },
+    hard: { ballistic: 15, cruise: 60, drone: 78, rocket: 58 },
+  },
+  /** The rounds of one wave, and the seconds between them. */
   waves: {
-    drone: { count: 6, interval: 8, weight: 1 },
-    cruise: { count: 3, interval: 10, weight: 2 },
-    ballistic: { count: 3, interval: 10, weight: 3 },
-    rocket: { count: 10, interval: 2, weight: 1 },
+    ballistic: { count: 3, interval: 10 },
+    cruise: { count: 3, interval: 10 },
+    drone: { count: 6, interval: 8 },
+    rocket: { count: 10, interval: 2 },
   },
   /** From how many directions its ballistic missiles come, seen from the middle of the sites. */
   directions: { easy: 1, medium: 2, hard: 3 },
@@ -64,36 +71,25 @@ export const LIMITED_ATTACK = {
 /** How the directions are turned when looking for land under them. */
 const DIRECTION_TRIES = 24;
 
-/** The waves of the difficulty with those of other kinds made up by waves of these, about as heavy. */
+/** The waves of the difficulty that are of these kinds, and more of them to make the attack whole. */
 function limitedWaves(difficulty: Difficulty, kinds: readonly ThreatKind[]): Battery[] {
-  const made: Battery[] = [];
-  if (kinds.length === 0) return made;
-  /** Weight taken out and not yet made up. */
-  let owed = 0;
-  let turn = 0;
-  // A kind the difficulty has no waves of takes its turn first, so that it gets to come at all.
-  const sends = (kind: ThreatKind): number => Number(WAVES[difficulty].some((w) => w.kind === kind));
-  const order = [...kinds].sort((a, b) => sends(a) - sends(b));
-  const next = (): ThreatKind => order[turn % order.length] as ThreatKind;
-  for (const wave of WAVES[difficulty]) {
-    if (kinds.includes(wave.kind)) {
-      made.push(wave);
-      continue;
-    }
-    const taken = LIMITED_ATTACK.waves[wave.kind];
-    owed += (taken.weight * wave.count) / taken.count;
-    while (owed >= LIMITED_ATTACK.waves[next()].weight - 1e-9) {
-      const { count, interval, weight } = LIMITED_ATTACK.waves[next()];
-      made.push({ kind: next(), count, interval });
-      owed -= weight;
-      turn++;
-    }
+  if (kinds.length === 0) return [];
+  const alone = LIMITED_ATTACK.alone[difficulty];
+  const made = WAVES[difficulty].filter((wave) => kinds.includes(wave.kind));
+  // Those the difficulty has no waves of take their turn first, and come even if the rest is an attack already.
+  const absent = kinds.filter((kind) => !made.some((wave) => wave.kind === kind));
+  const order = [...absent, ...kinds.filter((kind) => !absent.includes(kind))];
+  /** The part of the attack that is still missing. */
+  let missing = made.reduce((part, wave) => part - wave.count / alone[wave.kind], 1);
+  for (let turn = 0; ; turn++) {
+    const kind = order[turn % order.length] as ThreatKind;
+    const { count, interval } = LIMITED_ATTACK.waves[kind];
+    const least = turn < absent.length ? Math.ceil(count / 3) : 0;
+    const rounds = Math.max(least, Math.min(count, Math.round(missing * alone[kind])));
+    if (rounds === 0) return made;
+    made.push({ kind, count: rounds, interval });
+    missing -= rounds / alone[kind];
   }
-  // What is left makes one smaller wave; an attack is never left with nothing.
-  const { count, interval, weight } = LIMITED_ATTACK.waves[next()];
-  const rest = Math.round((owed * count) / weight);
-  if (rest > 0 || made.length === 0) made.push({ kind: next(), count: Math.max(1, rest), interval });
-  return made;
 }
 
 const LAUNCH_TRIES = 20;
