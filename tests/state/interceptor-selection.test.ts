@@ -64,6 +64,42 @@ describe('a selected interceptor', () => {
   });
 });
 
+describe('a selected threat', () => {
+  /** The second drone of the duel, which comes after the first shot and so after its number. */
+  async function secondDrone() {
+    const made = duel();
+    const { store, city } = made;
+    const late = store.place('launcher', 'drone', at(22, 0))!;
+    store.updateOrder(late, store.addOrder(late, city)!, { startTime: 60, count: 1 });
+    await store.startRun();
+    store.advance(6);
+    const drone = store.sim.value!.threats[1]!;
+    expect(drone.launcherId).toBe(made.red);
+    const chosen = { type: 'threat', id: drone.id } as const;
+    store.select(chosen);
+    return { ...made, late, chosen };
+  }
+
+  it('is let go of when a new order takes another course before its launch', async () => {
+    const { store, chosen, battery, late } = await secondDrone();
+    store.seek(0);
+    expect(store.selection.value).toEqual(chosen);
+    store.setDefenceMode(battery, 'hold');
+    expect(store.selection.value).toBeNull();
+    // Without the shots in between, its number goes to the drone of the other launcher.
+    store.advance(61);
+    expect(store.sim.value!.threats.find((t) => t.id === chosen.id)?.launcherId).toBe(late);
+  });
+
+  it('stays selected through an order while it is in the air', async () => {
+    const { store, chosen, battery } = await secondDrone();
+    store.advance(1);
+    store.rewind(1);
+    store.setDefenceMode(battery, 'hold');
+    expect(store.selection.value).toEqual(chosen);
+  });
+});
+
 describe('an oil refinery', () => {
   it('is placed, saved and loaded like any other site', () => {
     const { store } = harness();
