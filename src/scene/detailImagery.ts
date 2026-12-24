@@ -14,6 +14,7 @@ import {
   ImageryLayer,
   Request,
   RequestState,
+  Resource,
   UrlTemplateImageryProvider,
   type ImageryTypes,
   type Viewer,
@@ -32,15 +33,17 @@ import {
   loadClock,
   SLOW_LOAD_MS,
 } from '../terrain/detailImagery';
-import { evenSea } from '../terrain/imageryPixels';
 import { isNetworkFailure } from '../terrain/networkGate';
+import type { TileIndex } from '../terrain/regionTone';
 import { HttpStatusError } from '../terrain/terrarium';
-import { requestEditedTile } from './imagery';
+import { createRetoucher, type Retoucher } from './retoucher';
 
 const PROBE_TIMEOUT_MS = 8000;
 const RETRY_DELAY_MS = 700;
 /** Lighter and more colourful than the source: as bright as the base map it takes over from (compared in pictures). */
 const DETAIL_LOOK = { gamma: 1.3, saturation: 1.2 } as const;
+/** Which regions the service shows over-exposed or hazy, and what their ground really looks like. */
+const TONE_MAP_URL = 'basemap/tone.png';
 
 /**
  * Cesium's own way to drop a request (not in its type declarations): at the next frame the
@@ -50,11 +53,12 @@ function cancelRequest(request: Request): void {
   (request as Request & { cancel(): void }).cancel();
 }
 
-/** Evens out the colour of the sea, reports how its requests went, and makes none when the switch says so. */
+/** Has its pictures retouched, reports how its requests went, and makes none when the switch says so. */
 class DetailProvider extends UrlTemplateImageryProvider {
-  private readonly control: DetailSwitch;
-
-  constructor(control: DetailSwitch) {
+  constructor(
+    private readonly control: DetailSwitch,
+    private readonly retoucher: Retoucher,
+  ) {
     super({
       url: DETAIL_URL_TEMPLATE,
       // The service's "WGS84" tile matrix set is this scheme: 2 x 1 tiles at level 0.
@@ -67,7 +71,6 @@ class DetailProvider extends UrlTemplateImageryProvider {
       enablePickFeatures: false,
       credit: new Credit(DETAIL_CREDIT_HTML, true),
     });
-    this.control = control;
     // Without a listener Cesium writes every failed tile to the console.
     this.errorEvent.addEventListener(() => undefined);
   }
@@ -77,7 +80,7 @@ class DetailProvider extends UrlTemplateImageryProvider {
     if (!this.control.mayFetch) return Promise.reject(new Error('detail imagery is not being fetched'));
     const url = detailTileUrl(level, x, y);
     let current = request;
-    const loading = this.withRetry(url, request, (again) => (current = again));
+    const loading = this.withRetry(url, { x, y, level }, request, (again) => (current = again));
     // Undefined: too many requests are open, and Cesium asks again later.
     if (!loading) return undefined;
     const over = this.control.tileAsked(() => cancelRequest(current));
@@ -88,14 +91,22 @@ class DetailProvider extends UrlTemplateImageryProvider {
    * Asks once more for a picture lost on the way, as happens on a mobile network: Cesium
    * would not, and the place would stay blurry for as long as its tile is kept.
    */
-  private withRetry(url: string, request: Request, retrying: (again: Request) => void): Promise<ImageryTypes> | undefined {
+  private withRetry(
+    url: string,
+    tile: TileIndex,
+    request: Request,
+    retrying: (again: Request) => void,
+  ): Promise<ImageryTypes> | undefined {
+    // Resource keeps Cesium's request throttling. Undefined means Cesium should ask again later.
+    const load = (by: Request): Promise<ImageryTypes> | undefined =>
+      new Resource({ url, request: by }).fetchBlob()?.then((picture) => this.retoucher.retouch(picture, tile));
     // A cross-origin CORS request without credentials, as the service allows for any origin.
-    return requestEditedTile(url, request, evenSea)?.catch(async (error: unknown) => {
+    return load(request)?.catch(async (error: unknown) => {
       if (request.state === RequestState.CANCELLED || !isNetworkFailure(tileProblem(error, url))) throw error;
       await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
       const second = new Request();
       retrying(second);
-      const again = this.control.mayFetch ? requestEditedTile(url, second, evenSea) : undefined;
+      const again = this.control.mayFetch ? load(second) : undefined;
       if (!again) throw error;
       return again;
     });
@@ -120,6 +131,12 @@ class DetailProvider extends UrlTemplateImageryProvider {
 function tileProblem(error: unknown, url: string): unknown {
   const status = (error as { statusCode?: unknown } | undefined)?.statusCode;
   return typeof status === 'number' ? new HttpStatusError(status, url) : error;
+}
+
+async function loadToneMap(): Promise<Blob> {
+  const response = await fetch(TONE_MAP_URL);
+  if (!response.ok) throw new HttpStatusError(response.status, TONE_MAP_URL);
+  return response.blob();
 }
 
 /** One small tile, past the browser's cache: a cached answer would say nothing about the connection. */
@@ -160,7 +177,7 @@ export interface DetailImagery {
   state(): DetailState;
 }
 
-export function createDetailImagery(viewer: Viewer, onUseChanged: (inUse: boolean) => void): DetailImagery {
+export function createDetailImagery(viewer: Viewer): DetailImagery {
   let layer: ImageryLayer | null = null;
   let generation = 0;
   let demoAreas: readonly ImageryLayer[] | null = null;
@@ -173,13 +190,26 @@ export function createDetailImagery(viewer: Viewer, onUseChanged: (inUse: boolea
   /** Whether the demo areas have been put over the streamed layer. */
   let areasOnTop = false;
 
+  const schedule = (run: () => void, ms: number): (() => void) => {
+    const timer = window.setTimeout(run, ms);
+    return () => window.clearTimeout(timer);
+  };
+
+  /** Started when the service is first asked: without the sharp map nobody needs it. */
+  let retoucher: Retoucher | undefined;
+  const theRetoucher = (): Retoucher =>
+    (retoucher ??= createRetoucher({
+      startWorker: () => new Worker(new URL('./retouch.worker.ts', import.meta.url), { type: 'module' }),
+      toneMap: loadToneMap,
+      look: DETAIL_LOOK,
+      schedule,
+    }));
+
   const control = new DetailSwitch({
-    probe: probeService,
+    // No picture is asked for before it can be retouched.
+    probe: () => theRetoucher().ready.then(probeService),
     online: () => navigator.onLine !== false,
-    schedule: (run, ms) => {
-      const timer = window.setTimeout(run, ms);
-      return () => window.clearTimeout(timer);
-    },
+    schedule,
     changed: sync,
   });
 
@@ -246,7 +276,7 @@ export function createDetailImagery(viewer: Viewer, onUseChanged: (inUse: boolea
       // A new layer after trouble: the old one remembers which tiles failed.
       remove();
       generation = control.generation;
-      layer = new ImageryLayer(new DetailProvider(control), { show: false, ...DETAIL_LOOK });
+      layer = new ImageryLayer(new DetailProvider(control, theRetoucher()), { show: false, ...DETAIL_LOOK });
       viewer.imageryLayers.add(layer);
       areasOnTop = false;
       // Its pictures are yet to come: taken as a slow place, so that the demo areas stay in
@@ -258,7 +288,6 @@ export function createDetailImagery(viewer: Viewer, onUseChanged: (inUse: boolea
     if (inUse !== control.inUse) {
       inUse = control.inUse;
       fitCredit(inUse);
-      onUseChanged(inUse);
     }
     viewer.scene.requestRender();
   }

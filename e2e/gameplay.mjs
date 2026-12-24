@@ -1679,6 +1679,7 @@ async function sharpMap(reachable) {
     if (reachable) {
       await wideViews(view, loaded, picture);
       await evenSea(view, loaded, picture);
+      await desertColours(view, loaded, picture);
     } else await levelOfDetail(view, loaded);
     await view.evaluate((v) => window.__sky.setCamera(v), FLAT);
     check(`${what}: the view loads`, await loaded());
@@ -1784,26 +1785,28 @@ async function wideViews(view, loaded, picture) {
 const COAST = { lon: 146.6, lat: -42.1, height: 700_000, heading: 0, pitch: -90, roll: 0 };
 const WATER = { near: { lon: 144.95, lat: -42.6 }, far: { lon: 143.9, lat: -42.9 } };
 
-/** The service's own pictures have a dark collar of water round every coast: the game evens it out. */
-async function evenSea(view, loaded, picture) {
-  await view.evaluate((v) => window.__sky.setCamera(v), COAST);
-  check('sharp map of an island: the view loads', await loaded());
-  const spots = await view.evaluate((places) => {
+/** Over the Gulf: bright desert, sea close to the hazy coast of Qatar, and open sea. */
+const DESERT = { lon: 51.6, lat: 25.3, height: 700_000, heading: 0, pitch: -90, roll: 0 };
+const DESERT_SPOTS = { sand: { lon: 50.6, lat: 23.4 }, haze: { lon: 52.1, lat: 25.7 }, sea: { lon: 52.7, lat: 26.3 } };
+
+/** The colour of the map at each place, and whether nothing lies over it there. */
+async function coloursAt(view, picture, name, places) {
+  const spots = await view.evaluate((list) => {
     const { scene } = window.__sky.viewer;
     const { ellipsoid } = scene.globe;
-    return places.map(({ lon, lat }) => {
+    return list.map(({ lon, lat }) => {
       const at = scene.cartesianToCanvasCoordinates(ellipsoid.cartographicToCartesian({ longitude: (lon * Math.PI) / 180, latitude: (lat * Math.PI) / 180, height: 0 }));
       return { x: at.x, y: at.y, free: document.elementFromPoint(at.x, at.y)?.tagName === 'CANVAS' };
     });
-  }, [WATER.near, WATER.far]);
-  const png = (await picture('31-sharp-map-island')).toString('base64');
-  const [near, far] = await imagePage.evaluate(
-    async ([base64, places, dsf]) => {
+  }, places);
+  const png = (await picture(name)).toString('base64');
+  const colours = await imagePage.evaluate(
+    async ([base64, list, dsf]) => {
       const bitmap = await createImageBitmap(await (await fetch(`data:image/png;base64,${base64}`)).blob());
       const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
       const g = canvas.getContext('2d');
       g.drawImage(bitmap, 0, 0);
-      return places.map(({ x, y }) => {
+      return list.map(({ x, y }) => {
         const { data } = g.getImageData(x * dsf - 5, y * dsf - 5, 10, 10);
         return [0, 1, 2].map((c) => Math.round(data.reduce((sum, v, i) => (i % 4 === c ? sum + v : sum), 0) / 100));
       });
@@ -1811,8 +1814,28 @@ async function evenSea(view, loaded, picture) {
     [png, spots, PHONE_DSF],
   );
   await view.bringToFront();
-  const difference = Math.hypot(...near.map((v, i) => v - far[i]));
-  check('sharp map of an island: the sea has one colour, near the coast and further out', spots.every((s) => s.free) && difference < 8, `${near} and ${far}`);
+  return { free: spots.every((s) => s.free), colours };
+}
+
+const colourGap = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+
+/** The service's own pictures have a dark collar of water round every coast: the game evens it out. */
+async function evenSea(view, loaded, picture) {
+  await view.evaluate((v) => window.__sky.setCamera(v), COAST);
+  check('sharp map of an island: the view loads', await loaded());
+  const { free, colours: [near, far] } = await coloursAt(view, picture, '31-sharp-map-island', [WATER.near, WATER.far]);
+  check('sharp map of an island: the sea has one colour, near the coast and further out', free && colourGap(near, far) < 8, `${near} and ${far}`);
+}
+
+/** They also show deserts glaring yellow and the sea beside them grey: the game repairs both, in a worker. */
+async function desertColours(view, loaded, picture) {
+  await view.evaluate((v) => window.__sky.setCamera(v), DESERT);
+  check('sharp map of a desert: the view loads', await loaded());
+  const { free, colours: [sand, haze, sea] } = await coloursAt(view, picture, '32-sharp-map-desert', Object.values(DESERT_SPOTS));
+  const [r, g, b] = sand;
+  check('sharp map of a desert: the sand is the colour of sand, not yellow', free && r < 250 && r - g > 12 && g - b > 15 && g < 225, `${sand}`);
+  check('sharp map of a desert: the hazy sea is as blue as the open one', free && colourGap(haze, sea) < 12, `${haze} and ${sea}`);
+  check('sharp map: its pictures are prepared in a worker', view.workers().some((w) => /retouch/.test(w.url())));
 }
 
 /** The demo areas and the relief shading, which the streamed pictures cover completely. */

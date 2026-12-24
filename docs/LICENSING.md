@@ -18,6 +18,7 @@ What you must not do is copy imagery out of Google Maps, Google Earth, Esri, Bin
 | ESA WorldCover 2021 Sentinel-2 composites | Detailed 10 m demo areas (bundled) | CC BY 4.0: "provided free of charge, without restriction of use" | Yes, with credit | Read |
 | Copernicus Sentinel data (underlies the two rows around this one) | — | EU legal notice: "free, full and open" access, including reproduction, distribution and adaptation | Yes, with credit | Read (copy of the notice) |
 | EOX Sentinel-2 cloudless, 2016 layer | Sharp detail everywhere, streamed from `tiles.maps.eox.at` when the phone is online (can be switched off in the menu). The game requests only the 2016 layer; the 2017 layer is also openly licensed but has large blank areas | CC BY 4.0 | Yes, with credit | Read on 23 Dec 2026 in the service's own description: the layer is "released under Creative Commons Attribution 4.0"; the service lists fees as "None" and says "Proper attribution is required for any usage" |
+| Tone map `public/basemap/tone.png` | Small map of regional colour averages with which the game corrects the streamed pictures (bundled; made by `tools/basemap/build_tone.py`) | Derived from the EOX 2016 layer (CC BY 4.0) and NASA Blue Marble | Yes, with credit | See the rows of these two sources |
 | Mapzen/Tilezen Terrain Tiles | Terrain elevation | Open data from several agencies; attribution required | Yes, with credit | Read |
 | Natural Earth | City names for place search | Public domain | Yes | Read |
 | CesiumJS | 3D globe engine | Apache 2.0 | Yes | Read |

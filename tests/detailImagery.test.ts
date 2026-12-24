@@ -88,14 +88,10 @@ describe('detail imagery credit', () => {
     expect(DETAIL_CREDIT_HTML).toContain('href="https://creativecommons.org/licenses/by/4.0/"');
   });
 
-  it('is in the list while the imagery is in use and only then', () => {
-    const bundled = ['NASA', 'ESA', 'ESA', '', 'Terrain'];
-    expect(creditList(bundled, false)).toEqual(['NASA', 'ESA', 'Terrain']);
-    const on = creditList(bundled, true);
-    expect(on).toEqual(['NASA', 'ESA', 'Terrain', DETAIL_CREDIT_TEXT]);
-    // Fed its own output (or a list that already has the credit) it still behaves.
-    expect(creditList(on, false)).toEqual(['NASA', 'ESA', 'Terrain']);
-    expect(creditList(on, true)).toEqual(on);
+  it('is in the list after those of the bundled data, each of them once', () => {
+    const list = creditList(['NASA', 'ESA', 'ESA', '', 'Terrain']);
+    expect(list).toEqual(['NASA', 'ESA', 'Terrain', DETAIL_CREDIT_TEXT]);
+    expect(creditList(list)).toEqual(list);
   });
 });
 

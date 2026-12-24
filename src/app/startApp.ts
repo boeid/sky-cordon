@@ -53,16 +53,7 @@ export function startApp(preferredQuality: Quality = 'medium', onlineImagery = t
 
   const sources: ActiveSources = { imagery: 'pending', terrain: 'pending', quality: qualityName };
 
-  // The credits of the bundled data are known once it has loaded; the streamed imagery's comes and goes.
-  let bundledCredits: readonly string[] = [];
-  let detailCredit = false;
-  const publishCredits = (): void => {
-    attributions.value = creditList(bundledCredits, detailCredit);
-  };
-  const detail = createDetailImagery(viewer, (inUse) => {
-    detailCredit = inUse;
-    publishCredits();
-  });
+  const detail = createDetailImagery(viewer);
   const wantsDetail = detailPreference(params.detail);
   const setOnlineImagery = (setting: boolean): void => detail.setWanted(wantsDetail(setting));
   setOnlineImagery(onlineImagery);
@@ -103,8 +94,11 @@ export function startApp(preferredQuality: Quality = 'medium', onlineImagery = t
       suggestedCamera,
       attribution,
     }));
-    bundledCredits = [imagery.attribution, ...theaters.map((theater) => theater.attribution), ...terrain.attributions];
-    publishCredits();
+    attributions.value = creditList([
+      imagery.attribution,
+      ...theaters.map((theater) => theater.attribution),
+      ...terrain.attributions,
+    ]);
     detail.attach(imagery.demoAreas, shading);
     sources.imagery = imagery.source;
     sources.terrain = terrain.mode;

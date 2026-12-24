@@ -35,18 +35,19 @@ export function detailTileUrl(level: number, x: number, y: number): string {
   return DETAIL_URL_TEMPLATE.replace('{z}', String(level)).replace('{y}', String(y)).replace('{x}', String(x));
 }
 
-/** The credits of the bundled data, plus the detail imagery's while it is in use. */
-export function creditList(bundled: readonly string[], detailInUse: boolean): string[] {
-  const own = bundled.filter((text) => text !== '' && text !== DETAIL_CREDIT_TEXT);
-  return [...new Set(detailInUse ? [...own, DETAIL_CREDIT_TEXT] : own)];
+/**
+ * The credits of the bundled data, plus the detail imagery's. That one is there offline too:
+ * the tone map that ships with the game (regionTone.ts) is made from these pictures.
+ */
+export function creditList(bundled: readonly string[]): string[] {
+  return [...new Set([...bundled.filter((text) => text !== ''), DETAIL_CREDIT_TEXT])];
 }
 
 /**
  * Camera heights, metres. Above `fadeStart` the bundled base map is about as sharp
  * as the screen, so nothing is asked for; the detail fades in on the way down and
- * is complete at `full`. Not from higher up: seen from afar the service's pictures
- * have dark ribbons along the coasts and burned-out deserts and ice, and the
- * bundled map looks better.
+ * is complete at `full`. Not from higher up: the service's ice is burned out and its
+ * open sea has no depth, so seen from afar the bundled map looks better.
  */
 export const DETAIL_HEIGHTS = { full: 1_500_000, fadeStart: 2_500_000, off: 2_800_000 } as const;
 

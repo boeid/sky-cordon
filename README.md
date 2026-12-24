@@ -53,7 +53,9 @@ or, for the version that ships: `npm run build`, then `npm run preview` (http://
 - **Sharp map when online** (Menu, *Settings*): on by default; streams 10 m satellite pictures of the
   whole world. It needs internet and uses mobile data: roughly 5 MB for each new place, less when
   you stay in one area. Without internet the map is sharp in the demo
-  areas only.
+  areas only. The service shows deserts glaring yellow and the sea along dusty coasts grey; the game
+  corrects both as the pictures arrive (`src/terrain/regionTone.ts`), with a small map made by
+  `tools/basemap/build_tone.py`.
 - **Graphics quality** (Menu, *Settings*): the finer the map, the more the phone has to draw, load and
   keep. If the game stutters or the phone gets hot, choose *Low*.
 
