@@ -12,6 +12,7 @@ import { Icon } from './icons';
 import { Inspector } from './Inspector';
 import { unitLabel, THREAT_NAMES } from './labels';
 import { Menu } from './Menu';
+import type { MenuPage } from './Menu';
 import { Palette } from './Palette';
 import type { PaletteTab } from './Palette';
 import { ReportDialog } from './ReportDialog';
@@ -71,7 +72,8 @@ export function App({ store, extras }: { store: Store; extras: UiExtras }) {
   const tool = store.tool.value;
   const selection = store.selection.value;
 
-  const [menu, setMenu] = useState(false);
+  // The page the menu opens on; null while it is closed.
+  const [menu, setMenu] = useState<MenuPage | null>(null);
   // Null while closed; a null target opens it on its first page.
   const [editor, setEditor] = useState<{ target: EditorTarget | null } | null>(null);
   const [timeline, setTimeline] = useState(false);
@@ -88,10 +90,10 @@ export function App({ store, extras }: { store: Store; extras: UiExtras }) {
   closeTop.current = () =>
     closeTopLayer(store, {
       editor: editor !== null,
-      menu,
+      menu: menu !== null,
       timeline,
       closeEditor: () => setEditor(null),
-      closeMenu: () => setMenu(false),
+      closeMenu: () => setMenu(null),
       closeTimeline: () => setTimeline(false),
     });
   useEffect(() => {
@@ -116,7 +118,7 @@ export function App({ store, extras }: { store: Store; extras: UiExtras }) {
   }, [phase]);
 
   // The menu and the editor take the screen: nothing else is drawn around or behind them.
-  const modal = menu || editor !== null;
+  const modal = menu !== null || editor !== null;
   const timelineShown = timeline && !modal && phase === 'run';
   // One side panel at a time, so the map keeps at least two thirds of the screen.
   const inspector = !modal && selection !== null && tool.type === 'none' && phase !== 'report';
@@ -125,10 +127,14 @@ export function App({ store, extras }: { store: Store; extras: UiExtras }) {
   const paletteShown = paletteAllowed && paletteOpen && !inspectorShown;
 
   return (
-    <div class={`sc-app sc-phase-${phase}${timelineShown ? ' sc-timeline-open' : ''}`} ref={root}>
+    <div
+      class={`sc-app sc-phase-${phase}${timelineShown ? ' sc-timeline-open' : ''}${menu ? ' sc-menu-open' : ''}`}
+      ref={root}
+    >
       <TopBar
         store={store}
-        onMenu={() => setMenu(true)}
+        onMenu={() => setMenu('main')}
+        onSave={() => setMenu('saves')}
         timelineOpen={timelineShown}
         onTimeline={() => setTimeline((open) => !open)}
       />
@@ -180,9 +186,10 @@ export function App({ store, extras }: { store: Store; extras: UiExtras }) {
         <Menu
           store={store}
           extras={extras}
-          close={() => setMenu(false)}
+          initial={menu}
+          close={() => setMenu(null)}
           onEditor={() => {
-            setMenu(false);
+            setMenu(null);
             setEditor({ target: null });
           }}
         />

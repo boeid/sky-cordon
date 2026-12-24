@@ -15,10 +15,23 @@ describe('safeStorage', () => {
     };
     for (const open of [blocked, () => ({ getItem: () => null, setItem: blocked, removeItem: () => undefined })]) {
       const storage = safeStorage(open);
+      expect(storage.temporary).toBe(true);
       storage.setItem('a', '1');
       expect(storage.getItem('a')).toBe('1');
       storage.removeItem('a');
       expect(storage.getItem('a')).toBeNull();
     }
+  });
+
+  it('stays with full storage that has something in it, so that saved plans are not out of sight', () => {
+    const full = {
+      length: 1,
+      getItem: () => 'a plan',
+      setItem: () => {
+        throw new Error('quota');
+      },
+      removeItem: () => undefined,
+    };
+    expect(safeStorage(() => full)).toBe(full);
   });
 });

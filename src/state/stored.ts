@@ -1,5 +1,5 @@
 /** Reading what comes from storage or from the player. Nothing here throws on bad data. */
-import { DEFAULT_CATALOG, normalDegrees } from '../game';
+import { DEFAULT_CATALOG, ENEMY_KINDS, enemyKinds, normalDegrees } from '../game';
 import type {
   LonLat,
   Scenario,
@@ -20,12 +20,18 @@ export const MAX_INTERVAL_S = 3600;
 export const MAX_NAME = 40;
 const MAX_ID = 40;
 
+/** The name of a plan that was never saved under one. The player does not see it. */
+export const UNNAMED_PLAN = 'New scenario';
+/** Where the plan that was replaced without being saved is kept: one place in the list. */
+export const PREVIOUS_PLAN = 'Previous plan';
+
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   quality: 'medium',
   sound: true,
   labels: true,
   ranges: 'selected',
   onlineImagery: true,
+  enemy: Object.freeze([...ENEMY_KINDS]),
 });
 
 type Plain = Record<string, unknown>;
@@ -67,13 +73,14 @@ export function bounded(value: unknown, min: number, max: number, fallback: numb
 
 export function sanitizeSettings(raw: unknown): Settings {
   const from = isPlain(raw) ? raw : {};
-  const { quality, sound, labels, ranges, onlineImagery } = from;
+  const { quality, sound, labels, ranges, onlineImagery, enemy } = from;
   return {
     quality: quality === 'low' || quality === 'medium' || quality === 'high' ? quality : DEFAULT_SETTINGS.quality,
     sound: typeof sound === 'boolean' ? sound : DEFAULT_SETTINGS.sound,
     labels: typeof labels === 'boolean' ? labels : DEFAULT_SETTINGS.labels,
     ranges: ranges === 'selected' || ranges === 'all' ? ranges : DEFAULT_SETTINGS.ranges,
     onlineImagery: typeof onlineImagery === 'boolean' ? onlineImagery : DEFAULT_SETTINGS.onlineImagery,
+    enemy: enemyKinds(enemy),
   };
 }
 
@@ -177,11 +184,24 @@ export function sanitizeScenario(raw: unknown): { scenario: Scenario; dropped: n
   const launchers = readList(raw['launchers'], MAX_UNITS_PER_GROUP, reading, (x) => readLauncher(x, targets, reading));
   const scenario: Scenario = {
     version: 1,
-    name: tidyName(raw['name']) || 'Scenario',
+    name: tidyName(raw['name']) || UNNAMED_PLAN,
     seed: Math.trunc(bounded(raw['seed'], -0x8000_0000, 0xffff_ffff, 1)),
     sites,
     defences,
     launchers,
   };
   return { scenario, dropped: reading.dropped };
+}
+
+/**
+ * What makes two plans the same one: the units and the seed, however they are named. Rounded,
+ * because reading a plan can change the last digit of an angle.
+ */
+export function planKey(plan: Scenario): string {
+  const read = sanitizeScenario(plan)?.scenario;
+  return read
+    ? JSON.stringify([read.seed, read.sites, read.defences, read.launchers], (_key, value: unknown) =>
+        typeof value === 'number' ? Math.round(value * 1e6) / 1e6 : value,
+      )
+    : '';
 }

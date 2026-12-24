@@ -5,7 +5,7 @@ import { faceAttack } from './facing';
 import { destination, groundDistance } from './geo';
 import { mulberry32 } from './rng';
 import type { HeightField } from './terrain';
-import type { Catalog, DefenceKind, Difficulty, LonLat, Scenario, ScenarioDefence, SiteKind } from './types';
+import type { Catalog, DefenceKind, Difficulty, LonLat, Scenario, ScenarioDefence, SiteKind, ThreatKind } from './types';
 
 /** Units are kept at least this far apart. */
 const MIN_GAP_M = 200;
@@ -132,8 +132,8 @@ function oppositePair(ground: Ground, centre: LonLat, bearingDeg: number): [LonL
 /**
  * Sites at and around `center` (moved to the nearest land if it is at sea), a
  * Blue laydown with every battery on `auto`, and an attack of the given
- * difficulty, for which the fans are laid out (see `faceAttack`). Deterministic
- * for the same arguments.
+ * difficulty, for which the fans are laid out (see `faceAttack`). `allowed` limits
+ * the kinds that attack (see `generateAttack`). Deterministic for the same arguments.
  */
 export function quickStart(
   center: LonLat,
@@ -141,6 +141,7 @@ export function quickStart(
   seed: number,
   terrain: HeightField,
   catalog?: Catalog,
+  allowed?: readonly ThreatKind[],
 ): Scenario {
   const whole = Number.isFinite(seed) ? Math.trunc(seed) : 0;
   const rng = mulberry32(whole ^ 0x9a7d);
@@ -170,6 +171,6 @@ export function quickStart(
   add('gun', beside(city, 300));
 
   const laydown: Scenario = { version: 1, name: 'Quick start', seed: whole, sites, defences, launchers: [] };
-  const attacked = generateAttack(laydown, difficulty, terrain, catalog);
+  const attacked = generateAttack(laydown, difficulty, terrain, catalog, allowed);
   return faceAttack(attacked, catalogFor(attacked, catalog));
 }

@@ -142,3 +142,9 @@ export function parseParams(search: string): AppParams {
     time: parseTime(query.get('time')),
   };
 }
+
+/** Whether the address says where the camera is to look. */
+export function saysWhere(search: string): boolean {
+  const query = new URLSearchParams(search);
+  return ['lat', 'lon', 'height', 'heading', 'pitch', 'roll'].some((key) => finiteNumber(query.get(key)) !== undefined);
+}

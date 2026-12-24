@@ -34,6 +34,8 @@ export interface StorageLike {
   getItem(k: string): string | null;
   setItem(k: string, v: string): void;
   removeItem(k: string): void;
+  /** True when what is stored is gone once the app closes. */
+  readonly temporary?: boolean;
 }
 
 export interface StoreDeps {
@@ -90,6 +92,14 @@ export interface Settings {
   ranges: 'selected' | 'all';
   /** Streamed sharp imagery when the device is online. */
   onlineImagery: boolean;
+  /** The kinds of weapon that generated attacks use. Never empty. */
+  enemy: readonly ThreatKind[];
+}
+
+export interface PlanCounts {
+  sites: number;
+  defences: number;
+  launchers: number;
 }
 
 export type OrderPatch = {
@@ -211,6 +221,8 @@ export interface Store {
   saveScenario(name: string): boolean;
   loadSaved(name: string): boolean;
   deleteSaved(name: string): void;
+  /** How much is in a saved plan, or null when it cannot be read. */
+  savedCounts(name: string): PlanCounts | null;
 
   // ------------------------------------------------------------ view
   setTool(tool: Tool): void;

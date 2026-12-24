@@ -1,13 +1,18 @@
 /** The menu sheet and its pages. */
 import type { ComponentChildren, TargetedEvent } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState } from 'preact/hooks';
 
+import { ENEMY_KINDS } from '../game';
 import type { Difficulty } from '../game';
+import { tidyName } from '../state/stored';
 import type { Settings, Store } from '../state/types';
 import { ConfirmButton, Segmented, textFieldGuards } from './controls';
+import { enemyLine, tapEnemy } from './enemy';
 import { HelpText } from './help';
-import { Icon } from './icons';
+import { Icon, ThreatIcon } from './icons';
+import { THREAT_SHORT } from './labels';
 import { searchPlaces } from './places';
+import { planLine, replacesOther, suggestName } from './plans';
 import type { PlaceRow, UiExtras } from './types';
 import { viewCenterFromApp } from './viewCenter';
 
@@ -26,7 +31,7 @@ const TITLES: Readonly<Record<MenuPage, string>> = {
   main: 'Menu',
   quick: 'Quick start here',
   attack: 'Generate attack',
-  saves: 'Saved scenarios',
+  saves: 'Your plans',
   places: 'Go to place',
   theaters: 'Demo areas',
   settings: 'Settings',
@@ -61,13 +66,50 @@ function DifficultyButtons({ onPick, disabled }: { onPick: (d: Difficulty) => vo
   );
 }
 
+/** Which kinds of weapon a generated attack uses. Kept with the settings. */
+function EnemyWeapons({ store }: { store: Store }) {
+  const chosen = store.settings.value.enemy;
+  const all = chosen.length === ENEMY_KINDS.length;
+  const kinds = (['all', ...ENEMY_KINDS] as const).map((kind) => {
+    const on = kind === 'all' ? all : !all && chosen.includes(kind);
+    return (
+      <button
+        key={kind}
+        type="button"
+        class={`sc-btn${on ? ' sc-on' : ''}`}
+        aria-pressed={on}
+        onClick={() => store.updateSettings({ enemy: tapEnemy(store.settings.peek().enemy, kind) })}
+      >
+        {kind === 'all' ? (
+          'All'
+        ) : (
+          <>
+            <ThreatIcon kind={kind} size={20} />
+            {THREAT_SHORT[kind]}
+          </>
+        )}
+      </button>
+    );
+  });
+  return (
+    <>
+      <h3>Enemy weapons</h3>
+      <div class="sc-enemy sc-red" role="group" aria-label="Enemy weapons">
+        {kinds}
+      </div>
+      <p class="sc-dim">{enemyLine(chosen)}</p>
+    </>
+  );
+}
+
 function QuickPage({ store, extras, close }: PageProps) {
   return (
     <>
       <p>
         Builds sites, Blue defences and a Red attack around the point you are looking at. It replaces the current
-        scenario.
+        plan.
       </p>
+      <EnemyWeapons store={store} />
       <DifficultyButtons
         onPick={(difficulty) => {
           const center = (extras.viewCenter ?? viewCenterFromApp)();
@@ -87,8 +129,12 @@ function AttackPage({ store, close }: PageProps) {
   const none = store.scenario.value.sites.length === 0;
   return (
     <>
-      <p>Adds Red launchers against your own sites. Launchers you placed yourself are kept.</p>
+      <p>
+        Adds a new Red attack on your sites. Your sites, your defences and the launchers you placed stay, so you can
+        use the same defence again and again.
+      </p>
       {none && <p class="sc-bad">Place at least one site first.</p>}
+      <EnemyWeapons store={store} />
       <DifficultyButtons
         disabled={none}
         onPick={(difficulty) => {
@@ -102,14 +148,30 @@ function AttackPage({ store, close }: PageProps) {
 
 function SavesPage({ store, close }: PageProps) {
   const names = store.savedNames.value;
-  const current = store.scenario.value.name;
-  const [name, setName] = useState(current === 'New scenario' ? '' : current);
+  const scenario = store.scenario.value;
+  // Filled in already, so that saving takes no typing.
+  const [name, setName] = useState(() => suggestName(scenario.name, names));
+  /** The name the button has asked about, waiting for the second tap. */
+  const [asked, setAsked] = useState<string | null>(null);
+  useEffect(() => {
+    if (asked === null) return;
+    const timer = setTimeout(() => setAsked(null), 3000);
+    return () => clearTimeout(timer);
+  }, [asked]);
+  // Reading every save is too much for each letter typed.
+  const counts = useMemo(() => new Map(names.map((n) => [n, store.savedCounts(n)])), [names, scenario]);
+  const asking = asked !== null && asked === tidyName(name);
   return (
     <>
       <form
         class="sc-row sc-save"
         onSubmit={(e) => {
           e.preventDefault();
+          if (!asking && replacesOther(name, scenario.name, names)) {
+            setAsked(tidyName(name));
+            return;
+          }
+          setAsked(null);
           store.saveScenario(name);
         }}
       >
@@ -124,27 +186,34 @@ function SavesPage({ store, close }: PageProps) {
           onInput={(e: TargetedEvent<HTMLInputElement>) => setName(e.currentTarget.value)}
           {...textFieldGuards}
         />
-        <button type="submit" class="sc-btn sc-primary" disabled={name.trim() === ''}>
-          Save
+        <button type="submit" class={`sc-btn ${asking ? 'sc-danger' : 'sc-primary'}`} disabled={name.trim() === ''}>
+          {asking ? 'Replace?' : 'Save'}
         </button>
       </form>
+      <p class="sc-dim">To use a defence again: load its plan, then "Generate attack".</p>
       {names.length === 0 && <p class="sc-dim">Nothing saved yet.</p>}
       <ul class="sc-list">
-        {names.map((saved) => (
-          <li key={saved}>
-            <span class="sc-ellipsis">{saved}</span>
-            <button
-              type="button"
-              class="sc-btn"
-              onClick={() => {
-                if (store.loadSaved(saved)) close();
-              }}
-            >
-              Load
-            </button>
-            <ConfirmButton text="Delete" confirm="Sure?" onConfirm={() => store.deleteSaved(saved)} />
-          </li>
-        ))}
+        {names.map((saved) => {
+          const count = counts.get(saved);
+          return (
+            <li key={saved}>
+              <span class="sc-plan">
+                <span class="sc-ellipsis">{saved}</span>
+                {count && <small class="sc-dim">{planLine(count)}</small>}
+              </span>
+              <button
+                type="button"
+                class="sc-btn"
+                onClick={() => {
+                  if (store.loadSaved(saved)) close();
+                }}
+              >
+                Load
+              </button>
+              <ConfirmButton text="Delete" confirm="Sure?" onConfirm={() => store.deleteSaved(saved)} />
+            </li>
+          );
+        })}
       </ul>
     </>
   );
@@ -311,10 +380,13 @@ export function Menu({
   extras,
   close,
   onEditor,
+  initial = 'main',
 }: PageProps & {
   onEditor: () => void;
+  /** The page it opens on. */
+  initial?: MenuPage;
 }) {
-  const [page, setPage] = useState<MenuPage>('main');
+  const [page, setPage] = useState<MenuPage>(initial);
   const scenario = store.scenario.value;
   const empty = scenario.sites.length + scenario.defences.length + scenario.launchers.length === 0;
   const item = (target: MenuPage, text = TITLES[target]) => (
@@ -346,7 +418,7 @@ export function Menu({
               {item('attack')}
               <ConfirmButton
                 cls="sc-menu-item"
-                text="New scenario"
+                text="New plan"
                 confirm="Clear all?"
                 ask={!empty}
                 onConfirm={() => {
