@@ -15,6 +15,8 @@ export const RATE = {
 
 /** Drawing goes on this long after a change: shapes, labels and pictures take some frames to be ready. */
 export const AFTER_CHANGE_MS = 1000;
+/** And for at least so many pictures: one may take longer than that second, and a flight only starts with the next. */
+export const AFTER_CHANGE_PICTURES = 5;
 /** A finger that stops for a moment, or the last bit of a glide, is still a movement. */
 export const AFTER_MOVE_MS = 250;
 /** The browser's frames come a little early or late; without this every other one would be missed. */
@@ -48,6 +50,8 @@ export class DrawRhythm {
   private changes = false;
   private moves = false;
   private changedUntil = Number.NEGATIVE_INFINITY;
+  /** Pictures still to be drawn for the last change, however long they take. */
+  private owed = 0;
   private movedUntil = Number.NEGATIVE_INFINITY;
 
   /** `wake` is called with every announcement, for a loop that has gone to sleep. */
@@ -68,16 +72,21 @@ export class DrawRhythm {
   /** Pictures a second at this time. */
   rate(time: number): number {
     // Announcements count from the next frame on, so only one clock is needed.
-    if (this.changes) this.changedUntil = time + AFTER_CHANGE_MS;
+    if (this.changes) {
+      this.changedUntil = time + AFTER_CHANGE_MS;
+      this.owed = AFTER_CHANGE_PICTURES;
+    }
     if (this.moves) this.movedUntil = time + AFTER_MOVE_MS;
     this.changes = this.moves = false;
     if (time < this.movedUntil) return RATE.moving;
-    return Math.max(this.playing, time < this.changedUntil ? RATE.lively : RATE.resting);
+    return Math.max(this.playing, time < this.changedUntil || this.owed > 0 ? RATE.lively : RATE.resting);
   }
 
   /** Whether to draw now. Ask once per frame of the screen. */
   due(time: number): boolean {
-    return this.pace.due(time, this.rate(time));
+    const due = this.pace.due(time, this.rate(time));
+    if (due && this.owed > 0) this.owed--;
+    return due;
   }
 
   /** How long the loop may sleep: 0 while every frame of the screen may count. */

@@ -1,4 +1,4 @@
-import { Cartesian2, Cartesian3, Ellipsoid, IntersectionTests, Ray, type Viewer } from 'cesium';
+import { Cartesian2, Cartesian3, Ellipsoid, IntersectionTests, Ray, type SkyBox, type Viewer } from 'cesium';
 
 /** A little inside the real globe, for land below sea level at the horizon. */
 const SOLID = Ellipsoid.fromCartesian3(Cartesian3.subtract(Ellipsoid.WGS84.radii, new Cartesian3(2000, 2000, 2000), new Cartesian3()));
@@ -17,6 +17,15 @@ export function globeFillsView(pickRay: (at: Cartesian2) => Ray | undefined, wid
 }
 
 /**
+ * Whether the pictures of the stars are there. Cesium asks for them only while the stars are
+ * shown, and stops drawing for good when one cannot be had: put off until the player first looks
+ * up, that would end a game whose connection has gone. Not in Cesium's type declarations.
+ */
+function starsLoaded(stars: SkyBox): boolean {
+  return (stars as SkyBox & { _panorama?: { _cubeMap?: unknown } })._panorama?._cubeMap !== undefined;
+}
+
+/**
  * Leaves out the sky while the globe hides all of it, which looks the same. Cesium draws it
  * regardless, and the glow of the air alone is 65,000 corners with a long sum at each: more
  * work than the rest of the picture. Call it after whatever moves the camera at the start of
@@ -27,6 +36,6 @@ export function skipUnseenSky(viewer: Viewer): void {
   scene.preRender.addEventListener(() => {
     const show = !globeFillsView((at) => camera.getPickRay(at), scene.canvas.clientWidth, scene.canvas.clientHeight);
     if (scene.skyAtmosphere) scene.skyAtmosphere.show = show;
-    if (scene.skyBox) scene.skyBox.show = show;
+    if (scene.skyBox) scene.skyBox.show = show || !starsLoaded(scene.skyBox);
   });
 }

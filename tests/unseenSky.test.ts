@@ -1,7 +1,7 @@
-import { Cartesian2, Cartesian3, Math as CesiumMath, PerspectiveFrustum, Ray } from 'cesium';
+import { Cartesian2, Cartesian3, Event, Math as CesiumMath, PerspectiveFrustum, Ray, SkyBox, type Viewer } from 'cesium';
 import { describe, expect, it } from 'vitest';
 
-import { globeFillsView } from '../src/scene/unseenSky';
+import { globeFillsView, skipUnseenSky } from '../src/scene/unseenSky';
 
 const WIDTH = 915;
 const HEIGHT = 412;
@@ -41,5 +41,20 @@ describe('sky that cannot be seen', () => {
     const halfHeight = 14.6;
     expect(fills(60_000, -(horizon + halfHeight - 1))).toBe(false);
     expect(fills(60_000, -(horizon + halfHeight + 6))).toBe(true);
+  });
+
+  it('leaves the stars out only once their pictures are there: Cesium asks for them while they are shown', () => {
+    const face = 'stars.jpg';
+    const sources = { positiveX: face, negativeX: face, positiveY: face, negativeY: face, positiveZ: face, negativeZ: face };
+    const skyBox = new SkyBox({ sources });
+    const scene = { preRender: new Event(), canvas: { clientWidth: WIDTH, clientHeight: HEIGHT }, skyBox, skyAtmosphere: { show: true } };
+    const straightDown = new Ray(new Cartesian3(6_438_137, 0, 0), new Cartesian3(-1, 0, 0));
+    skipUnseenSky({ scene, camera: { getPickRay: () => straightDown } } as unknown as Viewer);
+    scene.preRender.raiseEvent();
+    expect(scene.skyAtmosphere.show).toBe(false);
+    expect(skyBox.show).toBe(true);
+    (skyBox as unknown as { _panorama: { _cubeMap: unknown } })._panorama._cubeMap = {};
+    scene.preRender.raiseEvent();
+    expect(skyBox.show).toBe(false);
   });
 });

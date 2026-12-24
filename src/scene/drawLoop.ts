@@ -107,6 +107,9 @@ export function startDrawing(viewer: Viewer): Drawing {
   // Cesium calls this when a picture, a shape or a label it was waiting for has arrived, and the
   // app calls it after its own changes. In a loop of our own it would have no other effect.
   scene.requestRender = () => rhythm.changed();
+  // For these two Cesium only calls it after the next picture, which at rest is up to half a second away.
+  scene.globe.imageryLayersUpdatedEvent.addEventListener(() => rhythm.changed());
+  scene.globe.terrainProviderChanged.addEventListener(() => rhythm.changed());
   scene.renderError.addEventListener(() => {
     stopped = true;
   });

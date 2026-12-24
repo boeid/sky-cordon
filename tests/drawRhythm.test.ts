@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { AFTER_CHANGE_MS, AFTER_MOVE_MS, DrawRhythm, Pace } from '../src/scene/drawRhythm';
+import { AFTER_CHANGE_MS, AFTER_CHANGE_PICTURES, AFTER_MOVE_MS, DrawRhythm, Pace } from '../src/scene/drawRhythm';
 
 /** The times a screen of `hertz` shows a picture, from `from` to `to` (ms). */
 function* screen(hertz: number, from: number, to: number): Generator<number> {
@@ -58,9 +58,18 @@ describe('drawing rhythm', () => {
     const rhythm = quiet();
     expect(rhythm.rate(0)).toBe(2);
     rhythm.changed();
-    expect(rhythm.rate(100)).toBe(30);
+    expect(drawn(rhythm, 60, 100, 100 + AFTER_CHANGE_MS)).toBeGreaterThanOrEqual(29);
     expect(rhythm.rate(99 + AFTER_CHANGE_MS)).toBe(30);
     expect(rhythm.rate(100 + AFTER_CHANGE_MS)).toBe(2);
+  });
+
+  it('draws some pictures in a row after a change also when the first of them takes long', () => {
+    const rhythm = quiet();
+    rhythm.changed();
+    expect(rhythm.due(0)).toBe(true);
+    const times = [...screen(60, 1500, 1800)].filter((time) => rhythm.due(time));
+    expect(times).toHaveLength(AFTER_CHANGE_PICTURES - 1);
+    expect(rhythm.rate(1800)).toBe(2);
   });
 
   it('follows a movement at once, and lets the picture settle after it', () => {
@@ -70,6 +79,7 @@ describe('drawing rhythm', () => {
     rhythm.moved();
     expect(rhythm.rate(10)).toBe(60);
     rhythm.playing = 0;
+    expect(drawn(rhythm, 60, 10, 10 + AFTER_MOVE_MS)).toBe(15);
     expect(rhythm.rate(10 + AFTER_MOVE_MS)).toBe(30);
     expect(rhythm.rate(10 + AFTER_CHANGE_MS)).toBe(2);
   });
