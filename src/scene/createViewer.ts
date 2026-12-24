@@ -72,6 +72,7 @@ export function createViewer(container: HTMLElement, quality: Readonly<QualityPr
   }
 
   globe.baseColor = Color.fromCssColorString(GLOBE_BASE_COLOR);
+  // The haze over the ground; the game leaves it out while it would not show, see unseenSky.ts.
   globe.showGroundAtmosphere = true;
   // Lighting is off by default: the globe is evenly lit whatever the scene time is.
   globe.enableLighting = false;

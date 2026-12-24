@@ -39,3 +39,22 @@ export function skipUnseenSky(viewer: Viewer): void {
     if (scene.skyBox) scene.skyBox.show = show || !starsLoaded(scene.skyBox);
   });
 }
+
+/** Farther than the camera ever is. */
+const NEVER_M = 1e12;
+
+/**
+ * Leaves out the haze over the ground where none of it shows. Cesium only mixes it in from
+ * `lightingFadeOutDistance` on, some 3600 km up, but works it out for the whole map all the
+ * same: a quarter of a picture's cost, looking down from game heights. From there on it would
+ * do so for every pixel; for every corner of the map's mesh looks the same and costs far less.
+ */
+export function skipUnseenHaze(viewer: Viewer): void {
+  const { scene, camera } = viewer;
+  const { globe } = scene;
+  // The globe has no night side (`enableLighting` is off), so this chooses between pixels and corners, and nothing else.
+  globe.nightFadeOutDistance = NEVER_M;
+  scene.preRender.addEventListener(() => {
+    globe.showGroundAtmosphere = Cartesian3.magnitude(camera.positionWC) > globe.lightingFadeOutDistance;
+  });
+}

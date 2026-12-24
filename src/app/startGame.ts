@@ -4,7 +4,7 @@ import { effect } from '@preact/signals';
 import { applyQuality } from '../scene/createViewer';
 import { attachGameScene } from '../scene/game';
 import { pickGround } from '../scene/game/input';
-import { skipUnseenSky } from '../scene/unseenSky';
+import { skipUnseenHaze, skipUnseenSky } from '../scene/unseenSky';
 import { createGameClock } from '../state';
 import type { Store } from '../state';
 import { attributions, theaters } from '../terrain/worldData';
@@ -20,6 +20,7 @@ export function startGame(app: SkyTestHook, store: Store, ui: HTMLElement): void
   attachGameScene(viewer, store);
   // After the scene, which moves the camera in the follow and unit views.
   skipUnseenSky(viewer);
+  skipUnseenHaze(viewer);
 
   // The theaters and credits are known a little later than the first frame; the UI follows.
   effect(() => {

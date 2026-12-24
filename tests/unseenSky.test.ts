@@ -1,7 +1,7 @@
-import { Cartesian2, Cartesian3, Event, Math as CesiumMath, PerspectiveFrustum, Ray, SkyBox, type Viewer } from 'cesium';
+import { Cartesian2, Cartesian3, Event, Globe, Math as CesiumMath, PerspectiveFrustum, Ray, SkyBox, type Viewer } from 'cesium';
 import { describe, expect, it } from 'vitest';
 
-import { globeFillsView, skipUnseenSky } from '../src/scene/unseenSky';
+import { globeFillsView, skipUnseenHaze, skipUnseenSky } from '../src/scene/unseenSky';
 
 const WIDTH = 915;
 const HEIGHT = 412;
@@ -56,5 +56,21 @@ describe('sky that cannot be seen', () => {
     (skyBox as unknown as { _panorama: { _cubeMap: unknown } })._panorama._cubeMap = {};
     scene.preRender.raiseEvent();
     expect(skyBox.show).toBe(false);
+  });
+});
+
+describe('haze over the ground', () => {
+  it('is left out below the height at which Cesium starts to show it, and only there', () => {
+    const camera = { positionWC: new Cartesian3() };
+    const scene = { preRender: new Event(), globe: new Globe() };
+    skipUnseenHaze({ scene, camera } as unknown as Viewer);
+    const shownAt = (heightKm: number): boolean => {
+      camera.positionWC.x = 6_378_137 + heightKm * 1000;
+      scene.preRender.raiseEvent();
+      return scene.globe.showGroundAtmosphere;
+    };
+    expect([1, 700, 3500].map(shownAt)).toEqual([false, false, false]);
+    expect([3700, 20_000, 60_000].map(shownAt)).toEqual([true, true, true]);
+    expect(shownAt(300)).toBe(false);
   });
 });

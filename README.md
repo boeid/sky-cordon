@@ -165,7 +165,8 @@ The same scenario, seed and numbers always play out the same way, unless the pla
   chooses by itself, and coarser towards the horizon.
 - `src/scene/drawRhythm.ts` decides when the globe is drawn and `src/scene/drawLoop.ts` does it. Code that
   changes something on the globe calls `scene.requestRender()`; forgotten, the change shows up to half a
-  second late. The sky is left out while the globe hides all of it (`src/scene/unseenSky.ts`).
+  second late. The sky and the haze over the ground are left out while they would not show
+  (`src/scene/unseenSky.ts`).
 - A run can go back because the simulation is deterministic: `src/state/timeline.ts` keeps snapshots
   and the player's orders, and plays forward again from the nearest one.
 - The rules use heights from `loadHeightField`, the globe draws its own mesh; the two can differ by

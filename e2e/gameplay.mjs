@@ -1824,6 +1824,31 @@ async function fastForward() {
   await tapButton('END');
 }
 
+/** Draws the same picture as the game does and with the haze over the ground put back. A new Cesium might show it at game heights. */
+const hazeLeftOut = () =>
+  page.evaluate(() => {
+    const { viewer } = window.__sky;
+    const { scene } = viewer;
+    const gl = scene.context._gl;
+    const [w, h] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
+    const picture = (haze) => {
+      const pixels = new Uint8Array(w * h * 4);
+      const removers = [scene.postRender.addEventListener(() => gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels))];
+      // Added after the game's own listener, so it has the last word.
+      if (haze) removers.push(scene.preRender.addEventListener(() => (scene.globe.showGroundAtmosphere = true)));
+      viewer.render();
+      viewer.render();
+      removers.forEach((remove) => remove());
+      return pixels;
+    };
+    const without = picture(false);
+    const leftOut = !scene.globe.showGroundAtmosphere;
+    const withIt = picture(true);
+    let different = 0;
+    for (let i = 0; i < without.length; i += 4) if ([0, 1, 2].some((c) => without[i + c] !== withIt[i + c])) different++;
+    return { leftOut, different, pixels: w * h };
+  });
+
 /** The globe is drawn about twice a second while nothing happens, and at once when something does. */
 async function resting() {
   const drawnIn5s = () =>
@@ -1863,6 +1888,8 @@ async function resting() {
   await state((s) => s.updateSettings({ labels: true }));
   const usual = [...waits].sort((a, b) => a - b)[2];
   check('a change is drawn at once', usual < 100, `after ${waits.map((ms) => ms.toFixed()).join(', ')} ms`);
+  const haze = await hazeLeftOut();
+  check('the haze over the ground is left out, and nobody can see it', haze.leftOut && haze.different === 0, `${haze.different} of ${haze.pixels} pixels differ with it`);
   await startPaused();
   await skipUntil('two threats in the air', (s) => s.sim.value.threats.length > 1);
   await quiet('a paused run');
