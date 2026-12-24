@@ -7,7 +7,7 @@ import {
   groundDistance,
   ridgeTerrain,
 } from '../../src/game';
-import type { Catalog, Scenario, SimEvent } from '../../src/game';
+import type { Catalog, MissileSpec, Scenario, SimEvent } from '../../src/game';
 import { HOME, at, defence, launcher, ofType, run, runToEnd, scenario, site, withHitChance } from './helpers';
 
 /** Engages as usual but no roll ever succeeds. */
@@ -174,7 +174,7 @@ describe('shooting', () => {
     const { sim, events } = run(s, withHitChance(0));
     expect(ofType(events, 'interceptorLaunched')).toHaveLength(0);
     expect(ofType(events, 'impact')).toHaveLength(6);
-    expect(sim.defences[0]?.ammo).toBe(12);
+    expect(sim.defences[0]?.ammo).toBe(16);
   });
 
   it('counts misses when the roll fails', () => {
@@ -185,14 +185,14 @@ describe('shooting', () => {
     expect(ofType(events, 'impact')).toHaveLength(1);
   });
 
-  it('respects channels, reload time and ammunition', () => {
-    const w = CATALOG.defences.shortRange.weapon!;
+  it('respects channels, reload time and ammunition with a single launcher', () => {
+    const w = CATALOG.defences.shortRange.weapon as MissileSpec;
     const short = NEVER_KILLS.defences.shortRange;
     const catalog: Catalog = {
       ...NEVER_KILLS,
       defences: {
         ...NEVER_KILLS.defences,
-        shortRange: { ...short, weapon: { ...w, ammo: 5, hitChance: short.weapon!.hitChance } },
+        shortRange: { ...short, weapon: { ...w, launchers: 1, ammo: 5, channels: 2, hitChance: short.weapon!.hitChance } },
       },
     };
     const sim = createSimulation(drones('shortRange'), flat, catalog);
@@ -332,7 +332,7 @@ describe('shooting', () => {
     const { sim, events } = run(s, ALWAYS);
     expect(ofType(events, 'detected').length).toBeGreaterThan(0);
     expect(ofType(events, 'interceptorLaunched')).toEqual([]);
-    expect(sim.defences[0]?.ammo).toBe(12);
+    expect(sim.defences[0]?.ammo).toBe(16);
     // The same with the untouched numbers.
     expect(ofType(run(s).events, 'interceptorLaunched')).toEqual([]);
   });

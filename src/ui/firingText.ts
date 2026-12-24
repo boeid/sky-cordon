@@ -22,7 +22,7 @@ function reason(state: FiringState, gun: boolean, short: boolean): string | null
     case 'holding':
       return 'Holding fire.';
     case 'empty':
-      return gun ? 'Out of bursts.' : 'Out of interceptors.';
+      return gun ? 'Out of bursts.' : 'Out of missiles.';
     case 'noThreat':
       return short ? 'Nothing else it can hit.' : 'Nothing in the air that it can hit.';
     case 'taken':

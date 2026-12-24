@@ -27,9 +27,14 @@ export function HelpText() {
         10 s (a number in the unit editor), and meanwhile it sees nothing and does not fire.
       </p>
       <p>
+        <b>Launchers.</b> Every missile battery has four launchers around its radar, with four missiles on each. They
+        fire and reload one by one, so a battery can shoot at several threats at once. Zoom in to see them on the map.
+        In a run the battery's panel shows how many missiles each has left. The numbers are in the unit editor.
+      </p>
+      <p>
         <b>Working together.</b> Missile batteries share out the threats: no two go for the same one, unless you give
-        it priority, and then two do. The most urgent threat goes to the battery best placed for it. One that is
-        reloading or has its hands full leaves its threats to any other that can reach them. When one steps in for a
+        it priority, and then two do. The most urgent threat goes to the battery best placed for it. One whose
+        launchers all reload, or that has its hands full, leaves its threats to any other that can reach them. When one steps in for a
         battery that has its hands full, the list of events says so. "Can hit" in a panel says what a battery can shoot at.
         During a run a battery's panel also says why it is not firing, for example that a missile is too high.
       </p>

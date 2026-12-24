@@ -804,6 +804,57 @@
   font-size: 12px;
 }
 
+/* The launchers of a battery in a run, one box each, 1 to 8 in a row. */
+.sc-stands h3 {
+  padding: 0 2px 3px;
+}
+
+.sc-stands ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+/* One row for all, unless edited numbers are too long for that: then they wrap, so that none is cut off. */
+.sc-stands li {
+  flex: 1 1 0;
+  min-width: max-content;
+  max-width: 72px;
+  padding: 2px 0;
+  border: 1px solid var(--blue);
+  border-radius: 5px;
+  background: rgba(63, 169, 255, 0.24);
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sc-stands b,
+.sc-stands small {
+  display: block;
+  line-height: 1.15;
+}
+
+.sc-stands b {
+  font-size: 16px;
+}
+
+.sc-stands small {
+  font-size: 11px;
+}
+
+.sc-stands .sc-reloading {
+  border: 1px dashed var(--wait);
+  background: none;
+  color: var(--wait);
+}
+
+.sc-stands .sc-empty {
+  border-color: var(--line);
+  background: none;
+  color: var(--dim);
+}
+
 /* What a battery is doing about the threats. */
 .sc-app .sc-firing {
   padding: 1px 2px 1px 6px;
@@ -1063,6 +1114,12 @@
 
 /* On a small phone the open timeline leaves less room above the rows along the bottom. */
 @media (max-height: 399px) {
+  /* The launchers are to be seen without scrolling. The fan's facing is on its button and on the map too. */
+  .sc-phase-run .sc-radar-fan h3,
+  .sc-phase-run .sc-radar-fan .sc-pairs {
+    display: none;
+  }
+
   .sc-timeline-open .sc-feed li:nth-last-child(n + 4) {
     display: none;
   }

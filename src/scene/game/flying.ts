@@ -42,12 +42,15 @@ const SAMPLE_S: Readonly<Record<ThreatKind | 'interceptor', number>> = {
   interceptor: 0.4,
 };
 
+/** An interceptor this near to its launcher has flown nearly straight up from it. */
+const JUST_LAUNCHED_M = 3000;
+
 type TrailStyle = 'seen' | 'faint' | 'interceptor';
 
 /**
  * Pixels taken off a tap's distance to what flies. A moving threat over a unit is the harder of
  * the two to hit, so it wins a near tie. An interceptor gives way: it is there to meet a threat,
- * and starts on top of its battery, and next to either it is the other that is meant.
+ * and starts on top of its launcher, and next to either it is the other that is meant.
  */
 export const TAP_BIAS = { threat: 8, interceptor: -16 } as const;
 
@@ -333,6 +336,7 @@ export class FlyingLayer {
       flyer.alpha = alpha;
       flyer.billboard.color = Color.WHITE.withAlpha(alpha);
     }
+    if (fresh && !threat) this.startAtLauncher(run, object as InterceptorState, flyer);
     flyer.buffer.add(flyer.position, run.time);
     if (redraw || fresh) {
       if (flyer.buffer.resample(flyer.position, flyer.points)) {
@@ -355,6 +359,16 @@ export class FlyingLayer {
       this.highlight.position = flyer.position;
       this.highlight.show = true;
     }
+  }
+
+  /** One seen for the first time soon after its launch, as at high speeds: its trail still begins at its launcher. */
+  private startAtLauncher(run: Simulation, it: InterceptorState, flyer: Flyer): void {
+    const from = run.defences.find((d) => d.id === it.defenceId)?.stands[it.stand - 1]?.pos;
+    if (!from) return;
+    const { lon, lat, h } = from;
+    toCartesian(lon, lat, drawHeight(h, this.kit.ground.height(lon, lat)), this.scratch);
+    if (Cartesian3.distance(this.scratch, flyer.position) > JUST_LAUNCHED_M) return;
+    flyer.buffer.add(this.scratch, run.time - flyer.buffer.intervalS);
   }
 
   private placeDebris(run: Simulation): void {

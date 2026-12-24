@@ -20,6 +20,8 @@ import v2 from '../game/fixtures/defaults-0.2.0.json';
 import v2Text from '../game/fixtures/defaults-0.2.0-text.json';
 import v3 from '../game/fixtures/defaults-0.3.0.json';
 import v3Text from '../game/fixtures/defaults-0.3.0-text.json';
+import v4 from '../game/fixtures/defaults-0.4.0.json';
+import v4Text from '../game/fixtures/defaults-0.4.0-text.json';
 // Today's, as this version writes them: see 'the defaults of this version'.
 import current from '../game/fixtures/defaults-current.json';
 import { MemoryStorage, harness } from './helpers';
@@ -97,6 +99,13 @@ const RELEASES = [
     copied: v3Text as unknown,
     droneSpeed: { stored: 70, copied: 252, read: 70 },
   },
+  {
+    release: '0.4.0',
+    version: 4,
+    stored: v4 as unknown,
+    copied: v4Text as unknown,
+    droneSpeed: { stored: 70, copied: 252, read: 70 },
+  },
 ];
 
 describe('the defaults of this version', () => {
@@ -123,7 +132,7 @@ it('after 0.3.0 the long-range battery hits better, unless the player had set it
   }
 });
 
-describe.each(RELEASES)('after $release', ({ stored, copied, droneSpeed }) => {
+describe.each(RELEASES)('after $release', ({ version, stored, copied, droneSpeed }) => {
   it('gives exactly today\'s defaults for its own defaults, however they were kept', () => {
     const kept = started(stored);
     expect(kept.store.catalog.value).toEqual(DEFAULT_CATALOG);
@@ -162,10 +171,45 @@ describe.each(RELEASES)('after $release', ({ stored, copied, droneSpeed }) => {
     expect(pasted(text(copy)).store.catalog.value).toEqual(expected);
   });
 
-  it('gives the oil refinery, which it did not have, its default', () => {
+  it('spreads a total of missiles the player had set over the launchers', () => {
+    const path = 'defences.mediumRange.weapon.ammo';
+    // 4 is what a launcher holds today and 48 comes to an old default: neither is mistaken for one.
+    for (const [total, each] of [[0, 0], [1, 1], [4, 1], [5, 2], [17, 5], [19, 5], [20, 5], [48, 12], [72, 18], [9999, 2500]] as const) {
+      const expected = today({ [path]: each });
+      expect(started(edited(stored, { [path]: total })).store.catalog.value, String(total)).toEqual(expected);
+      expect(loaded(edited(stored, { [path]: total })).store.catalog.value, String(total)).toEqual(expected);
+      expect(pasted(text(edited(copied, { [path]: total }))).store.catalog.value, String(total)).toEqual(expected);
+    }
+    // One kind's default is another kind's own number.
+    const swapped = { 'defences.longRange.weapon.ammo': 8, 'defences.highAltitude.weapon.ammo': 12 };
+    const spread = { 'defences.longRange.weapon.ammo': 2, 'defences.highAltitude.weapon.ammo': 3 };
+    expect(started(edited(stored, swapped)).store.catalog.value).toEqual(today(spread));
+  });
+
+  it('keeps the bursts of a gun, and channels and reload times the player had set', () => {
+    const changes = {
+      'defences.gun.weapon.ammo': 50,
+      'defences.gun.weapon.channels': 2,
+      'defences.shortRange.weapon.channels': 3,
+      'defences.shortRange.weapon.reloadS': 9,
+    };
+    expect(started(edited(stored, changes)).store.catalog.value).toEqual(today(changes));
+    expect(pasted(text(edited(copied, changes))).store.catalog.value).toEqual(today(changes));
+  });
+
+  it('spreads a total once: what was read is written with the version of today', () => {
+    const kept = started(edited(stored, { 'defences.longRange.weapon.ammo': 40 }));
+    for (let again = 0; again < 3; again++) {
+      const { store } = harness({ storage: kept.storage });
+      expect(store.catalog.value).toEqual(today({ 'defences.longRange.weapon.ammo': 10 }));
+      expect(pasted(store.exportCatalog()).store.catalog.value).toEqual(store.catalog.value);
+    }
+  });
+
+  it('gives the oil refinery, which it did not have before 0.4.0, its default', () => {
     const refinery = { name: 'Oil refinery', hp: 90 };
     const changes = { 'sites.city.hp': 500 };
-    for (const data of [stored, copied]) expect(data).not.toHaveProperty('sites.refinery');
+    if (version < 4) for (const data of [stored, copied]) expect(data).not.toHaveProperty('sites.refinery');
     expect(started(edited(stored, changes)).store.catalog.value.sites.refinery).toEqual(refinery);
     expect(loaded(edited(stored, changes)).store.catalog.value.sites.refinery).toEqual(refinery);
     expect(pasted(text(edited(copied, changes))).store.catalog.value.sites.refinery).toEqual(refinery);
@@ -180,14 +224,16 @@ describe.each(RELEASES)('after $release', ({ stored, copied, droneSpeed }) => {
 
   it('keeps whichever single number was edited', () => {
     for (const field of CATALOG_FIELDS) {
-      // Neither had an oil refinery: see above.
-      if (field.kind === 'refinery') continue;
+      // Those before 0.4.0 had no oil refinery: see above.
+      if (field.kind === 'refinery' && version < 4) continue;
       const old = getCatalogValue(stored as Catalog, field) as number | undefined;
-      // 0.1.0 had no sectors.
+      // 0.1.0 had no sectors, and none of them launchers.
       if (old === undefined) continue;
       const next = old + field.step <= field.max ? old + field.step : old - field.step;
       const read = readCatalog(withCatalogValue(stored as Catalog, field, next)).catalog;
-      expect(read, `${field.kind} ${field.key}`).toEqual(withCatalogValue(DEFAULT_CATALOG, field, next));
+      const total = field.key === 'weapon.ammo' && field.kind !== 'gun';
+      const kept = total ? Math.ceil(next / 4) : next;
+      expect(read, `${field.kind} ${field.key}`).toEqual(withCatalogValue(DEFAULT_CATALOG, field, kept));
     }
   });
 
@@ -342,6 +388,21 @@ describe('reading a catalogue', () => {
       expect(storage.map.get(STORAGE_KEYS.catalog)).toBe(input);
     }
   });
+});
+
+it('spreads only a total that is really there', () => {
+  // The rest of this text takes today's four missiles on each launcher, and keeps them.
+  const typed = { defaultsVersion: 4, defences: { longRange: { weapon: { ammo: 20, channels: 2 } }, shortRange: { weapon: { ammo: 'x' } } } };
+  const { catalog, older } = readCatalog(typed);
+  expect(older).toBe(true);
+  expect(catalog).toEqual(today({ 'defences.longRange.weapon.ammo': 5 }));
+  // Rounded to a whole number first, as it always was: this is the old default.
+  expect(readCatalog(edited(v4, { 'defences.longRange.weapon.ammo': 12.4 })).catalog).toEqual(DEFAULT_CATALOG);
+  // Written today, or typed without a version, it means each launcher.
+  for (const version of [{ defaultsVersion: CATALOG_VERSION }, {}]) {
+    const read = readCatalog({ ...version, defences: { longRange: { weapon: { ammo: 12 } } } }).catalog;
+    expect(read.defences.longRange.weapon?.ammo).toBe(12);
+  }
 });
 
 describe('the table of older defaults', () => {

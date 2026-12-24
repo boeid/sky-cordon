@@ -21,6 +21,8 @@ import { formatHeight, formatNumber, formatPercent, formatTimeLeft } from './for
 import { useRunFrame } from './hooks';
 import { Icon, ThreatIcon, UnitIcon } from './icons';
 import { THREAT_NAMES, kindName, unitLabel } from './labels';
+import { missilesLeft, missilesText, standBoxes } from './stands';
+import type { StandBox } from './stands';
 import type { EditorTarget } from './UnitEditor';
 
 export const COVERAGE_HEIGHTS: readonly { value: number; text: string }[] = [
@@ -172,10 +174,13 @@ function SiteDetails({ store, onCollapse, onEditNumbers, site }: Details & { sit
   );
 }
 
-/** `speedShown`: the interceptor speed already stands in a stepper above. */
+/**
+ * `left` is what a run says is left; a battery's launchers then stand above with their missiles.
+ * `speedShown`: the interceptor speed already stands in a stepper above.
+ */
 function defenceFacts(
   spec: DefenceSpec,
-  ammo: number | null,
+  left: number | null,
   speedShown: boolean,
 ): (readonly [string, ComponentChildren])[] {
   const rows: (readonly [string, ComponentChildren])[] = [['Sensor range', `${formatNumber(spec.sensorKm)} km`]];
@@ -184,7 +189,10 @@ function defenceFacts(
     rows.push(
       ['Weapon range', `${formatNumber(w.rangeKm)} km`],
       ['Target height', `${formatNumber(w.minTargetKm)} to ${formatNumber(w.maxTargetKm)} km`],
-      [w.type === 'gun' ? 'Bursts' : 'Interceptors', ammo === null ? w.ammo : `${ammo} / ${w.ammo}`],
+    );
+    if (w.type === 'gun') rows.push(['Bursts', left === null ? w.ammo : `${left} / ${w.ammo}`]);
+    else if (left === null) rows.push(['Launchers', w.launchers], ['Missiles', missilesText(w.launchers, w.ammo)]);
+    rows.push(
       ...(w.type === 'gun' || speedShown ? [] : ([['Interceptor speed', speedText(w.speed)]] as const)),
       ['Reload', `${formatNumber(w.reloadS)} s`],
       ['Channels', w.channels],
@@ -192,6 +200,26 @@ function defenceFacts(
   }
   rows.push(['Hit points', spec.hp], ['Cost', spec.cost]);
   return rows;
+}
+
+/**
+ * One box for each launcher of a battery in a run: its missiles, and whether it can fire.
+ * `boxes` is made afresh for every drawing, for the reason given at `RadarFan`.
+ */
+function LauncherBoxes({ boxes, left }: { boxes: readonly StandBox[]; left: number }) {
+  return (
+    <div class="sc-stands" role="group" aria-label="Launchers">
+      <h3>{missilesLeft(left)}</h3>
+      <ul>
+        {boxes.map((box, i) => (
+          <li key={i} class={`sc-${box.state}`} aria-label={box.label}>
+            <b>{box.left}</b>
+            <small>{boxes.length > 5 ? box.short : box.text}</small>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 /** Every kind of threat with this battery's chance against it. */
@@ -355,6 +383,7 @@ function DefenceDetails({ store, onCollapse, onEditNumbers, unit }: Details & { 
       {!underSwitch && firing}
       {/* First: on a small phone the switch, and the buttons that point a fan, are then there without scrolling. */}
       {radarFan}
+      {live?.alive && live.stands.length > 0 && <LauncherBoxes boxes={standBoxes(live.stands)} left={live.ammo} />}
       {weapon && <CanHitList weapon={weapon} />}
       {speed && <SpeedSetting store={store} field={speed} onEdit={edit} />}
       {weapon && phase !== 'report' && (
@@ -575,6 +604,8 @@ function InterceptorDetails({ store, onCollapse, id }: Details & { id: number })
   }
   // It outlives its threat by a moment.
   const gone = !run?.threats.some((t) => t.id === it.threatId);
+  const several = (run?.defences.find((d) => d.id === it.defenceId)?.stands.length ?? 0) > 1;
+  const from = unitLabel(store.scenario.value, catalog, it.defenceId) + (several ? `, launcher\u00a0${it.stand}` : '');
   return (
     <Frame
       store={store}
@@ -605,7 +636,7 @@ function InterceptorDetails({ store, onCollapse, id }: Details & { id: number })
     >
       <Facts
         rows={[
-          ['From', unitLabel(store.scenario.value, catalog, it.defenceId)],
+          ['From', from],
           ['Target', THREAT_NAMES[it.threatKind]],
           ['Time to go', formatTimeLeft(it.timeToTarget)],
           ['Speed', speedText(it.speed)],

@@ -270,6 +270,12 @@ function glow(ctx: Ctx, stops: readonly (readonly [number, string])[], radius = 
   ctx.fill();
 }
 
+/** A battery's launcher: tubes on a base, without a unit's badge around them. */
+function tubes(ctx: Ctx, fill: string): void {
+  poly(ctx, [[12, 92], [12, 70], [18, 70], [18, 12], [40, 12], [40, 70], [60, 70], [60, 12], [82, 12], [82, 70], [88, 70], [88, 92]]);
+  solid(ctx, fill, 16);
+}
+
 const MARKS: Record<MarkName, (ctx: Ctx) => void> = {
   highlight: (ctx) => {
     for (const [width, colour] of [[11, DARK], [5, '#ffe45c']] as const) {
@@ -284,6 +290,8 @@ const MARKS: Record<MarkName, (ctx: Ctx) => void> = {
     poly(ctx, [[50, 2], [64, 19], [50, 14], [36, 19]]);
     solid(ctx, BLUE, 6);
   },
+  stand: (ctx) => tubes(ctx, '#8fd0ff'),
+  standEmpty: (ctx) => tubes(ctx, DEAD),
   reticle: (ctx) => {
     for (const [width, colour] of [[11, DARK], [5, '#ff9d2e']] as const) {
       ctx.lineWidth = width;

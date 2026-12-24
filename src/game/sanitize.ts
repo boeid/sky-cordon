@@ -10,7 +10,7 @@ import {
   putValue,
   toDisplayValue,
 } from './catalogFields';
-import { CATALOG_VERSION, SPEED_UNIT, VERSION_KEY, heldVersions, upgradeCatalog } from './catalogVersions';
+import { CATALOG_VERSION, SPEED_UNIT, VERSION_KEY, heldVersions, modernize } from './catalogVersions';
 import type { Catalog, CatalogField } from './types';
 
 const NAME_LENGTH = 24;
@@ -161,11 +161,12 @@ export function readCatalog(input: unknown): { catalog: Catalog; problems: strin
   const result = sanitizeCatalog(input);
   let held: number[] = [];
   try {
-    held = heldVersions(typeof input === 'string' ? JSON.parse(input) : input, result.catalog);
+    const data: unknown = typeof input === 'string' ? JSON.parse(input) : input;
+    held = heldVersions(data, result.catalog);
+    modernize(result.catalog, data, held);
   } catch {
     // Damaged input stays as `sanitizeCatalog` read it.
   }
-  upgradeCatalog(result.catalog, held);
   return { ...result, older: held.length > 0 };
 }
 

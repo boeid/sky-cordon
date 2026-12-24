@@ -1,5 +1,5 @@
 {
-  "defaultsVersion": 4,
+  "defaultsVersion": 5,
   "sites": {
     "city": {
       "name": "City",
@@ -49,8 +49,9 @@
         "speed": 1700,
         "turnDegS": 25,
         "reloadS": 5,
-        "ammo": 12,
-        "channels": 2,
+        "launchers": 4,
+        "ammo": 4,
+        "channels": 8,
         "hitChance": {
           "ballistic": 0.95,
           "cruise": 0,
@@ -75,8 +76,9 @@
         "speed": 2500,
         "turnDegS": 20,
         "reloadS": 6,
-        "ammo": 8,
-        "channels": 2,
+        "launchers": 4,
+        "ammo": 4,
+        "channels": 8,
         "hitChance": {
           "ballistic": 0.75,
           "cruise": 0,
@@ -101,8 +103,9 @@
         "speed": 1100,
         "turnDegS": 35,
         "reloadS": 3,
-        "ammo": 18,
-        "channels": 2,
+        "launchers": 4,
+        "ammo": 4,
+        "channels": 8,
         "hitChance": {
           "ballistic": 0.2,
           "cruise": 0.8,
@@ -127,8 +130,9 @@
         "speed": 750,
         "turnDegS": 60,
         "reloadS": 2,
-        "ammo": 12,
-        "channels": 2,
+        "launchers": 4,
+        "ammo": 4,
+        "channels": 8,
         "hitChance": {
           "ballistic": 0,
           "cruise": 0.7,
