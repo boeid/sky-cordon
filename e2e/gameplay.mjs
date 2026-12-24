@@ -2096,7 +2096,7 @@ async function wideViews(view, loaded, picture) {
 
 /** Off a coast, in the service's darker water near land and in its flat colour further out. */
 const COAST = { lon: 146.6, lat: -42.1, height: 700_000, heading: 0, pitch: -90, roll: 0 };
-const WATER = { near: { lon: 144.95, lat: -42.6 }, far: { lon: 143.9, lat: -42.9 } };
+const WATER = { near: { lon: 144.95, lat: -42.6 }, far: { lon: 150.2, lat: -42.9 } };
 
 /** Over the Gulf: bright desert, sea close to the hazy coast of Qatar, and open sea. */
 const DESERT = { lon: 51.6, lat: 25.3, height: 700_000, heading: 0, pitch: -90, roll: 0 };
@@ -2130,6 +2130,7 @@ async function coloursAt(view, picture, name, places) {
   return { free: spots.every((s) => s.free), colours };
 }
 
+const unlessFree = (free) => (free ? '' : ', but a control covers one of the places');
 const colourGap = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
 
 /** The service's own pictures have a dark collar of water round every coast: the game evens it out. */
@@ -2137,7 +2138,7 @@ async function evenSea(view, loaded, picture) {
   await view.evaluate((v) => window.__sky.setCamera(v), COAST);
   check('sharp map of an island: the view loads', await loaded());
   const { free, colours: [near, far] } = await coloursAt(view, picture, '31-sharp-map-island', [WATER.near, WATER.far]);
-  check('sharp map of an island: the sea has one colour, near the coast and further out', free && colourGap(near, far) < 8, `${near} and ${far}`);
+  check('sharp map of an island: the sea has one colour, near the coast and further out', free && colourGap(near, far) < 8, `${near} and ${far}${unlessFree(free)}`);
 }
 
 /** They also show deserts glaring yellow and the sea beside them grey: the game repairs both, in a worker. */
@@ -2146,8 +2147,8 @@ async function desertColours(view, loaded, picture) {
   check('sharp map of a desert: the view loads', await loaded());
   const { free, colours: [sand, haze, sea] } = await coloursAt(view, picture, '32-sharp-map-desert', Object.values(DESERT_SPOTS));
   const [r, g, b] = sand;
-  check('sharp map of a desert: the sand is the colour of sand, not yellow', free && r < 250 && r - g > 12 && g - b > 15 && g < 225, `${sand}`);
-  check('sharp map of a desert: the hazy sea is as blue as the open one', free && colourGap(haze, sea) < 12, `${haze} and ${sea}`);
+  check('sharp map of a desert: the sand is the colour of sand, not yellow', free && r < 250 && r - g > 12 && g - b > 15 && g < 225, `${sand}${unlessFree(free)}`);
+  check('sharp map of a desert: the hazy sea is as blue as the open one', free && colourGap(haze, sea) < 12, `${haze} and ${sea}${unlessFree(free)}`);
   check('sharp map: its pictures are prepared in a worker', view.workers().some((w) => /retouch/.test(w.url())));
 }
 
