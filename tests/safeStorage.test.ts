@@ -22,4 +22,16 @@ describe('safeStorage', () => {
       expect(storage.getItem('a')).toBeNull();
     }
   });
+
+  it('stays with full storage that has something in it, so that saved plans are not out of sight', () => {
+    const full = {
+      length: 1,
+      getItem: () => 'a plan',
+      setItem: () => {
+        throw new Error('quota');
+      },
+      removeItem: () => undefined,
+    };
+    expect(safeStorage(() => full)).toBe(full);
+  });
 });

@@ -134,6 +134,10 @@ function isAction(event: SimEvent): boolean {
   );
 }
 
+/** A stored plan with a mark on it when it is a quick start the player has not changed. */
+const marked = (plan: Scenario, readyMade: boolean): object => (readyMade ? { ...plan, readyMade } : plan);
+const isReadyMade = (data: unknown): boolean => isPlain(data) && data['readyMade'] === true;
+
 const emptyScenario = (seed: number): Scenario => ({
   version: 1,
   name: UNNAMED_PLAN,
@@ -197,8 +201,11 @@ export function createStore(deps: StoreDeps): Store {
 
   const phase = signal<Phase>('plan');
   // The plan as it was left; what cannot be read gives an empty one.
-  const keptPlan = sanitizeScenario(parseJson(read(STORAGE_KEYS.plan)))?.scenario;
+  const keptData = parseJson(read(STORAGE_KEYS.plan));
+  const keptPlan = sanitizeScenario(keptData)?.scenario;
   const scenario = signal<Scenario>(keptPlan ?? emptyScenario(newSeed()));
+  /** The quick start on screen while the player has changed nothing in it: there is no work of theirs to lose. */
+  let untouched: Scenario | null = isReadyMade(keptData) ? scenario.peek() : null;
   const catalog = signal<Catalog>(firstCatalog);
   const tool = signal<Tool>({ type: 'none' });
   const selection = signal<Selection>(null);
@@ -242,7 +249,10 @@ export function createStore(deps: StoreDeps): Store {
   };
   persist(catalog, storeCatalog);
   persist(settings, (value) => write(STORAGE_KEYS.settings, JSON.stringify(value)));
-  persist(scenario, (value) => write(STORAGE_KEYS.plan, JSON.stringify(value)) && !deps.storage.temporary);
+  persist(
+    scenario,
+    (value) => write(STORAGE_KEYS.plan, JSON.stringify(marked(value, value === untouched))) && !deps.storage.temporary,
+  );
 
   // ---------------------------------------------------------- shared helpers
 
@@ -553,6 +563,7 @@ export function createStore(deps: StoreDeps): Store {
       batch(() => {
         endRun();
         setAside();
+        untouched = made;
         show(made);
         fitScenario();
         if (made.launchers.length === 0) notify('No enemy weapon can reach these sites with the current numbers');
@@ -579,6 +590,11 @@ export function createStore(deps: StoreDeps): Store {
       const added = made.launchers.slice(own.length);
       if (added.length === 0) {
         notify('No launcher can reach these sites with the current numbers');
+        return false;
+      }
+      // More than that would be gone when the plan is read again.
+      if (made.launchers.length > MAX_UNITS_PER_GROUP) {
+        notify(`No room for more than ${MAX_UNITS_PER_GROUP} launchers: delete some first`);
         return false;
       }
       const keep = allIds(base);
@@ -964,12 +980,13 @@ export function createStore(deps: StoreDeps): Store {
   }
 
   /** Writes a plan into its place in the list, with the unit numbers of now. */
-  function writeSave(plan: Scenario, names: string[]): boolean {
-    const saved = { ...plan, catalog: stampCatalog(catalog.peek()) };
+  function writeSave(plan: Scenario, names: string[], readyMade = false): boolean {
+    const saved = { ...marked(plan, readyMade), catalog: stampCatalog(catalog.peek()) };
     return write(STORAGE_KEYS.savePrefix + plan.name, JSON.stringify(saved)) && storeNames(names);
   }
 
-  const readSave = (name: string) => sanitizeScenario(parseJson(read(STORAGE_KEYS.savePrefix + name)));
+  const savedData = (name: string): unknown => parseJson(read(STORAGE_KEYS.savePrefix + name));
+  const readSave = (name: string) => sanitizeScenario(savedData(name));
 
   /**
    * Keeps a plan that is about to be replaced, as "Previous plan", unless it has no units or one
@@ -981,8 +998,11 @@ export function createStore(deps: StoreDeps): Store {
     const key = planKey(plan);
     const names = savedNames.peek();
     if (names.some((name) => planKey(readSave(name)?.scenario ?? emptyScenario(0)) === key)) return;
+    // One quick start after another must not push out the plan the player had made before them.
+    const readyMade = plan === untouched;
+    if (readyMade && names.includes(PREVIOUS_PLAN) && !isReadyMade(savedData(PREVIOUS_PLAN))) return;
     const others = names.filter((n) => n !== PREVIOUS_PLAN);
-    if (!writeSave({ ...plan, name: PREVIOUS_PLAN }, [PREVIOUS_PLAN, ...others])) notKept();
+    if (!writeSave({ ...plan, name: PREVIOUS_PLAN }, [PREVIOUS_PLAN, ...others], readyMade)) notKept();
   }
 
   function saveScenario(name: string): boolean {
@@ -1002,12 +1022,12 @@ export function createStore(deps: StoreDeps): Store {
       return false;
     }
     scenario.value = next;
-    notify(`Saved "${clean}"`);
+    notify(deps.storage.temporary ? `"${clean}" is kept only until the game closes` : `Saved "${clean}"`);
     return true;
   }
 
   function loadSaved(name: string): boolean {
-    const data = parseJson(read(STORAGE_KEYS.savePrefix + name));
+    const data = savedData(name);
     const loaded = sanitizeScenario(data);
     if (!loaded) {
       notify('That saved plan cannot be read');
@@ -1015,12 +1035,14 @@ export function createStore(deps: StoreDeps): Store {
     }
     const embedded = isPlain(data) && isPlain(data['catalog']) ? readCatalog(data['catalog']).catalog : null;
     const changed = embedded !== null && JSON.stringify(embedded) !== JSON.stringify(catalog.peek());
+    const plan: Scenario = { ...loaded.scenario, name };
     batch(() => {
       endRun();
       // Before the numbers change, so that the old plan is kept with its own.
       setAside();
       if (changed) catalog.value = embedded;
-      show({ ...loaded.scenario, name });
+      untouched = isReadyMade(data) ? plan : null;
+      show(plan);
       fitScenario();
       if (loaded.dropped > 0) notify(`Loaded, but ${loaded.dropped} damaged entries were left out`);
       else if (changed) notify('Loaded, with the unit numbers it was saved with');

@@ -31,8 +31,9 @@ or, for the version that ships: `npm run build`, then `npm run preview` (http://
   `src/game/attack.ts`. The choice is kept with the settings.
 - **Your plan:** it is kept on the device by itself and is there again at the next start. *Save* at
   the top keeps a copy under a name, which is filled in already. A plan that is not saved and that a
-  quick start, *New plan* or loading replaces is kept as *Previous plan*. *Generate attack* keeps
-  your sites and defences, so one defence can be tried again and again.
+  quick start, *New plan* or loading replaces is kept as *Previous plan*; a quick start that you did
+  not change never takes the place of a plan of yours there. *Generate attack* keeps your sites and
+  defences, so one defence can be tried again and again.
 - **By hand:** pick a unit on the left and tap the map (it stays armed until *Done*). Tap a unit to
   see, move or delete it. A Red launcher needs at least one strike: *Add strike*, then tap a Blue
   site or unit.
@@ -85,7 +86,8 @@ or, for the version that ships: `npm run build`, then `npm run preview` (http://
 
 Unit numbers, settings, the current plan and saved plans are kept in the browser's localStorage, or
 in memory when that is not available, and the game then says so. After an update, every unit number
-and name you never changed takes its new default; what you changed stays. So a default changed in `src/game/catalog.ts` needs its old value in `src/game/catalogVersions.ts`.
+and name you never changed takes its new default; what you changed stays. So a default changed in
+`src/game/catalog.ts` needs its old value in `src/game/catalogVersions.ts`.
 
 ## URL parameters
 

@@ -305,7 +305,7 @@ async function editing() {
   await tapButton('Save and load');
   await page.getByLabel('Name to save as').fill('Test save');
   await tapButton('Save');
-  check('the scenario is saved', await state((s) => s.savedNames.value.includes('Test save')));
+  check('the plan is saved', await state((s) => s.savedNames.value.includes('Test save')));
   await tapButton('Close the menu');
 
   await state((s) => s.select({ type: 'defence', id: s.scenario.value.defences[0].id }));
@@ -1973,6 +1973,11 @@ async function plans() {
   const entry = () => page.locator('.sc-list li', { hasText: name });
   const line = (await entry().locator('small').innerText()).trim();
   check('the list says what is in it', line === '2 sites, 1 defence, 1 launcher', line);
+  const beside = await page.evaluate(() => {
+    const toast = document.querySelector('.sc-toast')?.getBoundingClientRect();
+    return !toast || toast.left >= document.querySelector('.sc-sheet').getBoundingClientRect().right;
+  });
+  check('the message that it is saved lies beside the list', beside);
   await shot('42-plans-saved');
   await tapButton('Close the menu');
 

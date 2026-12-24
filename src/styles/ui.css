@@ -1265,6 +1265,16 @@
   font-size: 11px;
 }
 
+/* "Saved" is said beside the menu, not over the buttons of its list. */
+.sc-app.sc-menu-open .sc-toast-area {
+  left: calc(var(--left) + 326px);
+  right: var(--right);
+}
+
+.sc-menu-open .sc-toast {
+  max-width: min(320px, 100%);
+}
+
 .sc-list li {
   display: flex;
   align-items: center;

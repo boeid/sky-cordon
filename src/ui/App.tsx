@@ -127,7 +127,10 @@ export function App({ store, extras }: { store: Store; extras: UiExtras }) {
   const paletteShown = paletteAllowed && paletteOpen && !inspectorShown;
 
   return (
-    <div class={`sc-app sc-phase-${phase}${timelineShown ? ' sc-timeline-open' : ''}`} ref={root}>
+    <div
+      class={`sc-app sc-phase-${phase}${timelineShown ? ' sc-timeline-open' : ''}${menu ? ' sc-menu-open' : ''}`}
+      ref={root}
+    >
       <TopBar
         store={store}
         onMenu={() => setMenu('main')}

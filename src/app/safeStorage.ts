@@ -14,14 +14,19 @@ export function memoryStorage(): StorageLike {
  * The browser's localStorage, or storage in memory where that is switched off
  * (merely reading `window.localStorage` can throw).
  */
-export function safeStorage(open: () => StorageLike = () => window.localStorage): StorageLike {
+export function safeStorage(
+  open: () => StorageLike & { readonly length?: number } = () => window.localStorage,
+): StorageLike {
+  let storage: ReturnType<typeof open> | null = null;
   try {
-    const storage = open();
+    storage = open();
     const probe = 'skycordon.probe';
     storage.setItem(probe, '1');
     storage.removeItem(probe);
     return storage;
   } catch {
+    // Full, but it can be read: the player's plans are in there.
+    if (storage?.length) return storage;
     // The game is told, so that it can tell the player that nothing will be kept.
     return { ...memoryStorage(), temporary: true };
   }

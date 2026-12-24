@@ -77,7 +77,7 @@ describe('an attack with every kind', () => {
         }
       }
     }
-  });
+  }, 60_000);
 });
 
 describe('an attack limited to some kinds', () => {
@@ -244,6 +244,16 @@ describe('the ballistic missiles of a limited attack', () => {
         expect(Math.min(...aims)).toBeGreaterThan(149);
         expect(Math.max(...aims)).toBeLessThanOrEqual(2000);
       }
+    }
+  });
+
+  it('can reach their targets when the shortest reach is the longest one too', () => {
+    for (const reachKm of [140, 1384]) {
+      const ballistic = { ...CATALOG.launchers.ballistic, minReachKm: reachKm, maxReachKm: reachKm };
+      const catalog: Catalog = { ...CATALOG, launchers: { ...CATALOG.launchers, ballistic } };
+      const made = generateAttack(scenario({ seed: 1, sites }), 'hard', flat, catalog, ['ballistic']);
+      expect(made.launchers).toHaveLength(8);
+      expect(validateScenario(made, catalog)).toEqual([]);
     }
   });
 

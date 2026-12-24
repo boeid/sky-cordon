@@ -222,10 +222,15 @@ function fromDirection(
   const near = Math.max(lo, off + 1000);
   const far = Math.min(Math.max(hi, near + (hi - lo)), spec.maxReachKm * 1000);
   if (near > far) return null;
+  // A metre inside the reach, clear of rounding; less where the longest reach is hardly over the shortest.
+  const inside = Math.min(1, ((spec.maxReachKm - spec.minReachKm) * 1000) / 2);
   return () => {
     const turned = bearingDeg + widthDeg * (rng() - 0.5);
-    // A metre inside the reach, clear of rounding.
-    const want = clamp(near + (far - near) * rng(), spec.minReachKm * 1000 + 1, spec.maxReachKm * 1000 - 1);
+    const want = clamp(
+      near + (far - near) * rng(),
+      spec.minReachKm * 1000 + inside,
+      spec.maxReachKm * 1000 - inside,
+    );
     let short = 0;
     let long = want + off;
     for (let i = 0; i < 40; i++) {

@@ -56,6 +56,15 @@ describe('the choice of enemy weapons', () => {
     expect(kinds(h.store.scenario.value)).toEqual(['ballistic', 'drone']);
   });
 
+  it('is not added beyond the room there is, which the next start would drop', async () => {
+    const { store } = duel();
+    for (let i = 1; i < 200; i++) store.place('launcher', 'drone', at(20, i));
+    const before = store.scenario.value;
+    expect(await store.generateAttack('hard')).toBe(false);
+    expect(store.scenario.value).toBe(before);
+    expect(store.notice.value?.text).toContain('No room for more than 200 launchers');
+  });
+
   it('is told when nothing of it can reach', async () => {
     const h = harness();
     const rocket = { ...h.store.catalog.value.launchers.rocket, minReachKm: 50, maxReachKm: 40 };
@@ -176,6 +185,9 @@ describe('the plan that is kept', () => {
     expect(first.text).toContain('Could not save');
     store.place('site', 'city', at(1));
     expect(store.notice.value).toBe(first);
+    // Not "Saved": it will be gone.
+    expect(store.saveScenario('a')).toBe(true);
+    expect(store.notice.value?.text).toBe('"a" is kept only until the game closes');
   });
 });
 
@@ -217,6 +229,38 @@ describe('the previous plan', () => {
     h.store.loadSaved(PREVIOUS_PLAN);
     expect(units(h.store.scenario.value)).toEqual(first);
     expect(units(saved(h, PREVIOUS_PLAN))).toEqual(second);
+  });
+
+  it('is not pushed out by quick starts the player has not changed, also in a later start', async () => {
+    let h: Harness = duel();
+    const mine = units(h.store.scenario.value);
+    await h.store.quickStart(HOME, 'easy', 1);
+    await h.store.quickStart(HOME, 'easy', 2);
+    expect(units(saved(h, PREVIOUS_PLAN))).toEqual(mine);
+    h = again(h);
+    h.store.newScenario();
+    expect(units(saved(h, PREVIOUS_PLAN))).toEqual(mine);
+    // One the player has changed is a plan like any other.
+    await h.store.quickStart(HOME, 'easy', 3);
+    h.store.moveUnit(h.store.scenario.value.sites[0]!.id, at(1));
+    const changed = units(h.store.scenario.value);
+    h.store.newScenario();
+    expect(units(saved(h, PREVIOUS_PLAN))).toEqual(changed);
+  });
+
+  it('is a quick start when there is no plan of the player to keep, and gives way to one', async () => {
+    const h = harness();
+    await h.store.quickStart(HOME, 'easy', 1);
+    await h.store.quickStart(HOME, 'easy', 2);
+    const second = units(h.store.scenario.value);
+    h.store.newScenario();
+    expect(units(saved(h, PREVIOUS_PLAN))).toEqual(second);
+    duel(h);
+    const mine = units(h.store.scenario.value);
+    // Loaded again it is still a quick start, and the player's plan takes its place.
+    h.store.loadSaved(PREVIOUS_PLAN);
+    h.store.newScenario();
+    expect(units(saved(h, PREVIOUS_PLAN))).toEqual(mine);
   });
 
   it('is left alone when the plan has no units or is saved as it is', () => {
