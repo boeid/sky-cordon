@@ -121,7 +121,8 @@ export const SILENCE_MS = 15_000;
 /** After the very first failure: often one lost request, with the player looking at the blurry map. */
 export const QUICK_RETRY_MS = 3_000;
 export const FIRST_RETRY_MS = 30_000;
-export const LONGEST_RETRY_MS = 10 * 60_000;
+/** Inside the Android app the page is not told when the network is back: this is the longest the sharp map then keeps the player waiting. */
+export const LONGEST_RETRY_MS = 2 * 60_000;
 
 export interface DetailSwitchDeps {
   /** Asks the service for one small tile; true when it answered properly. Must not reject. */
