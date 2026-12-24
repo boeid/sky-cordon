@@ -107,7 +107,7 @@ function QuickPage({ store, extras, close }: PageProps) {
     <>
       <p>
         Builds sites, Blue defences and a Red attack around the point you are looking at. It replaces the current
-        plan.
+        plan; one that you did not save is kept as "Previous plan".
       </p>
       <EnemyWeapons store={store} />
       <DifficultyButtons

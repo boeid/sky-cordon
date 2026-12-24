@@ -1,6 +1,6 @@
 {
   "name": "sky-cordon",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Sky Cordon - a real-Earth 3D air-defence sandbox simulator (web app, packaged for Android as a WebView shell)",
   "type": "module",
