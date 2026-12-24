@@ -16,7 +16,7 @@ import {
 import { fetchOptionalJson } from '../app/optionalJson';
 import { lodTileSize } from '../app/quality';
 import { parseBasemapMeta, parsePolesMeta, type BasemapMeta, type PolesMeta } from '../app/tileMeta';
-import { createBrowserPixelLoader } from '../terrain/browserPixelLoader';
+import { createBrowserPixelLoader, readPixels, toGlobePicture } from '../terrain/browserPixelLoader';
 import {
   blendTheaterTile,
   featherWidth,
@@ -173,26 +173,17 @@ function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
 }
 
 /** Loads a map tile and lets `edit` change its RGBA pixels. Undefined means Cesium should ask again later. */
-export function requestEditedTile(
+function requestEditedTile(
   url: string,
   request: Request | undefined,
   edit: (data: Uint8ClampedArray, width: number, height: number) => void,
-): Promise<HTMLCanvasElement> | undefined {
+): Promise<ImageBitmap> | undefined {
   // Resource keeps Cesium's request throttling.
   const loading = new Resource(request ? { url, request } : { url }).fetchBlob();
   return loading?.then(async (blob) => {
-    // Not flipped: unlike an ImageBitmap, the canvas returned here is flipped by Cesium on upload.
-    const bitmap = await createImageBitmap(blob);
-    const canvas = document.createElement('canvas');
-    canvas.width = bitmap.width;
-    canvas.height = bitmap.height;
-    const context = context2d(canvas);
-    context.drawImage(bitmap, 0, 0);
-    bitmap.close();
-    const image = context.getImageData(0, 0, canvas.width, canvas.height);
-    edit(image.data, canvas.width, canvas.height);
-    context.putImageData(image, 0, 0);
-    return canvas;
+    const image = await readPixels(blob);
+    edit(image.data, image.width, image.height);
+    return toGlobePicture(image);
   });
 }
 
@@ -231,7 +222,7 @@ class TheaterImageryProvider extends UrlTemplateImageryProvider {
     this.blend = blend;
   }
 
-  override requestImage(x: number, y: number, level: number, request?: Request): Promise<HTMLCanvasElement> | undefined {
+  override requestImage(x: number, y: number, level: number, request?: Request): Promise<ImageBitmap> | undefined {
     const url = theaterImageUrl(this.template, x, y, level);
     return requestEditedTile(url, request, (data, width, height) =>
       blendTheaterTile(data, width, height, { x, y, level }, this.blend),

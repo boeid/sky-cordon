@@ -29,6 +29,31 @@ function scratchContextFor(width: number, height: number): OffscreenCanvasRender
   return scratchContext;
 }
 
+/**
+ * The pixels of a picture. All pictures go through one canvas: reading from a new one has to wait
+ * for the graphics card's turn, which in a worker let only one picture through for each drawn frame.
+ */
+export async function readPixels(picture: Blob): Promise<ImageData> {
+  const bitmap = await createImageBitmap(picture, {
+    premultiplyAlpha: 'none',
+    colorSpaceConversion: 'none',
+  });
+  try {
+    // Draw and read back synchronously, so the shared scratch canvas is never used by two tiles at once.
+    const context = scratchContextFor(bitmap.width, bitmap.height);
+    context.globalCompositeOperation = 'copy';
+    context.drawImage(bitmap, 0, 0);
+    return context.getImageData(0, 0, bitmap.width, bitmap.height);
+  } finally {
+    bitmap.close();
+  }
+}
+
+/** A picture for the globe. The graphics card wants the last row first, and an ImageBitmap cannot be turned over on its way there. */
+export function toGlobePicture(image: ImageData): Promise<ImageBitmap> {
+  return createImageBitmap(image, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+}
+
 /** Creates a pixel loader. Relative URLs resolve against the page, as with any fetch. */
 export function createBrowserPixelLoader(timeoutMs = DEFAULT_TIMEOUT_MS): PixelLoader {
   return async (url, signal): Promise<RgbaPixels> => {
@@ -50,19 +75,7 @@ export function createBrowserPixelLoader(timeoutMs = DEFAULT_TIMEOUT_MS): PixelL
     } finally {
       clearTimeout(timer);
     }
-    const bitmap = await createImageBitmap(blob, {
-      premultiplyAlpha: 'none',
-      colorSpaceConversion: 'none',
-    });
-    try {
-      // Draw and read back synchronously, so the shared scratch canvas is never used by two tiles at once.
-      const context = scratchContextFor(bitmap.width, bitmap.height);
-      context.globalCompositeOperation = 'copy';
-      context.drawImage(bitmap, 0, 0);
-      const image = context.getImageData(0, 0, bitmap.width, bitmap.height);
-      return { width: image.width, height: image.height, data: image.data };
-    } finally {
-      bitmap.close();
-    }
+    const { width, height, data } = await readPixels(blob);
+    return { width, height, data };
   };
 }
