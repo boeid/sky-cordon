@@ -1088,7 +1088,7 @@ async function numbers() {
     page.locator('.sc-entry').evaluateAll((all) => Object.fromEntries(all.map((e) => [e.querySelector('.sc-entry-name').textContent.trim(), e.querySelector('.sc-entry-can').textContent.replace(/\s+/g, ' ').trim()])));
   const wanted = {
     Sites: { City: '100 hit points', Harbour: '120 hit points', 'Oil refinery': '90 hit points' },
-    Blue: { 'Radar station': 'no weapon, sees 300 km', 'Long-range battery': 'hits ballistic', 'High-altitude battery': 'hits ballistic', 'Short-range battery': 'hits cruise, drone, rocket' },
+    Blue: { 'Radar station': 'no weapon, sees 300 km', 'Long-range battery': 'hits ballistic, 4 × 4 missiles', 'High-altitude battery': 'hits ballistic, 4 × 4 missiles', 'Short-range battery': 'hits cruise, drone, rocket, 4 × 4 missiles' },
     Red: { 'Ballistic launcher': '5500 km/h, up to 2000 km', 'Cruise launcher': '805 km/h, up to 1500 km', 'Drone launch site': '315 km/h, up to 1000 km', 'Rocket battery': '1980 km/h, up to 60 km' },
   };
   for (const [tab, some] of Object.entries(wanted)) {

@@ -4,6 +4,7 @@ import type { Catalog, DefenceSpec, Facings, ThreatKind } from '../game';
 import type { UnitGroup, UnitKind } from '../state/types';
 import { formatNumber, formatPercent } from './format';
 import { THREAT_KINDS, THREAT_SHORT } from './labels';
+import { missiles } from './stands';
 
 /** A stored speed (m/s) as the player reads it. */
 export function speedText(metresPerSecond: number): string {
@@ -40,11 +41,14 @@ export function capabilityLine(catalog: Catalog, group: UnitGroup, kind: UnitKin
     return `${speedText(launcher.speed)}, up to ${formatNumber(launcher.maxReachKm)} km`;
   }
   const defence = catalog.defences[kind as keyof Catalog['defences']];
-  if (!defence.weapon) return `no weapon, sees ${formatNumber(defence.sensorKm)} km`;
-  const hits = canHit(defence.weapon)
+  const { weapon } = defence;
+  if (!weapon) return `no weapon, sees ${formatNumber(defence.sensorKm)} km`;
+  const hits = canHit(weapon)
     .filter((c) => c.hits)
     .map((c) => c.name.toLowerCase());
-  return hits.length > 0 ? `hits ${hits.join(', ')}` : 'hits nothing';
+  const line = hits.length > 0 ? `hits ${hits.join(', ')}` : 'hits nothing';
+  if (weapon.type !== 'missile') return line;
+  return `${line}, ${weapon.launchers > 1 ? `${weapon.launchers} \u00d7 ` : ''}${missiles(weapon.ammo)}`;
 }
 
 /** The sector of a unit whose radar sees a fan, and the facing of its chosen fan; null when it sees all round. */

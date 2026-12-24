@@ -54,10 +54,11 @@ describe('the capability line of the palette', () => {
   const line = (group: 'site' | 'defence' | 'launcher', kind: never | string, catalog = DEFAULT_CATALOG): string =>
     capabilityLine(catalog, group, kind as never);
 
-  it('says what each Blue unit hits', () => {
-    expect(line('defence', 'longRange')).toBe('hits ballistic');
-    expect(line('defence', 'highAltitude')).toBe('hits ballistic');
-    expect(line('defence', 'shortRange')).toBe('hits cruise, drone, rocket');
+  it('says what each Blue unit hits, and what a battery is loaded with', () => {
+    expect(line('defence', 'longRange')).toBe('hits ballistic, 4 \u00d7 4 missiles');
+    expect(line('defence', 'highAltitude')).toBe('hits ballistic, 4 \u00d7 4 missiles');
+    expect(line('defence', 'shortRange')).toBe('hits cruise, drone, rocket, 4 \u00d7 4 missiles');
+    expect(line('defence', 'gun')).toBe('hits cruise, drone, rocket');
     expect(line('defence', 'radar')).toBe('no weapon, sees 300 km');
     expect(line('site', 'city')).toBe('100 hit points');
   });
@@ -80,6 +81,10 @@ describe('the capability line of the palette', () => {
       ['radar', 'sensorKm', 120],
     ]);
     expect(line('defence', 'gun', catalog)).toBe('hits nothing');
+    const loaded = (launchers: number, ammo: number): string =>
+      line('defence', 'longRange', edit([['longRange', 'weapon.launchers', launchers], ['longRange', 'weapon.ammo', ammo]]));
+    expect(loaded(1, 12)).toBe('hits ballistic, 12 missiles');
+    expect(loaded(8, 1)).toBe('hits ballistic, 8 \u00d7 1 missile');
     expect(line('launcher', 'drone', catalog)).toBe('360 km/h, up to 400 km');
     expect(line('site', 'city', catalog)).toBe('7 hit points');
     expect(line('defence', 'radar', catalog)).toBe('no weapon, sees 120 km');

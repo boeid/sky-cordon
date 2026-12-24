@@ -13,7 +13,7 @@ export interface StandBox {
   label: string;
 }
 
-const missiles = (n: number): string => `${n} missile${n === 1 ? '' : 's'}`;
+export const missiles = (n: number): string => `${n} missile${n === 1 ? '' : 's'}`;
 
 export function standBoxes(stands: readonly StandState[]): StandBox[] {
   return stands.map(({ ammo, reload }, i) => {
