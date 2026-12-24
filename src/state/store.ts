@@ -1005,8 +1005,8 @@ export function createStore(deps: StoreDeps): Store {
     const isKept = (name: string): boolean => {
       const data = savedData(name);
       if (planKey(sanitizeScenario(data)?.scenario ?? emptyScenario(0)) !== key) return false;
-      if (!withNumbers || numbers === defaultText || !isPlain(data) || !isPlain(data['catalog'])) return true;
-      return JSON.stringify(readCatalog(data['catalog']).catalog) === numbers;
+      if (!withNumbers || numbers === defaultText) return true;
+      return isPlain(data) && JSON.stringify(readCatalog(data['catalog']).catalog) === numbers;
     };
     if (names.some(isKept)) return;
     // One quick start after another must not push out the plan the player had made before them.

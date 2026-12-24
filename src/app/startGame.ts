@@ -28,10 +28,15 @@ export function startGame(app: SkyTestHook, store: Store, ui: HTMLElement): void
   if (circle && !saysWhere(window.location.search)) {
     // The globe has no heights yet: take the one to aim at from the bundled terrain.
     const { lon, lat } = circle.center;
-    void loadHeightField(boundsAround([circle.center], 1000), { remote: null })
+    const { camera } = viewer;
+    const from = camera.position.clone();
+    // A few tiles: near a pole the box goes all round the earth.
+    void loadHeightField(boundsAround([circle.center], 1000), { remote: null, maxTiles: 4 })
       .then((ground) => ground.heightAt(lon, lat), () => 0)
       .then((groundM) => {
-        if (store.cameraCommand.peek() === null && store.cameraMode.peek() === 'free') store.fitScenario(groundM);
+        // Unless the player has already gone somewhere else.
+        const waits = store.cameraCommand.peek() === null && store.cameraMode.peek() === 'free';
+        if (waits && camera.position.equals(from)) store.fitScenario(groundM);
       });
   }
   // After the scene, which moves the camera in the follow and unit views.
