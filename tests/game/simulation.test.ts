@@ -343,7 +343,7 @@ describe('shooting', () => {
       defences: [{ ...defence('d', 'longRange'), facingDeg: 90 }],
       launchers: [launcher('l', 'ballistic', at(300), 's')],
     });
-    expect(CATALOG.defences.longRange.weapon?.hitChance).toEqual({ ballistic: 0.45, cruise: 0, drone: 0, rocket: 0 });
+    expect(CATALOG.defences.longRange.weapon?.hitChance).toEqual({ ballistic: 0.95, cruise: 0, drone: 0, rocket: 0 });
     expect(ofType(run(s).events, 'interceptorLaunched').length).toBeGreaterThan(0);
     expect(ofType(run(s, ALWAYS).events, 'intercept')).toHaveLength(1);
   });

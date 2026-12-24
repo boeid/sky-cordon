@@ -11,13 +11,17 @@ import {
   withCatalogValue,
 } from '../../src/game';
 import type { Catalog } from '../../src/game';
-import { CATALOG_VERSION, OLDER_DEFAULTS, upgradeCatalog } from '../../src/game/catalogVersions';
+import { CATALOG_VERSION, OLDER_DEFAULTS, stampCatalog, upgradeCatalog } from '../../src/game/catalogVersions';
 import { STORAGE_KEYS } from '../../src/state';
 import { typedEntry } from '../../src/ui/editorValues';
 // The complete defaults each release wrote. A default changed now without its line in the table fails here.
 import v1 from '../game/fixtures/defaults-0.1.0.json';
 import v2 from '../game/fixtures/defaults-0.2.0.json';
 import v2Text from '../game/fixtures/defaults-0.2.0-text.json';
+import v3 from '../game/fixtures/defaults-0.3.0.json';
+import v3Text from '../game/fixtures/defaults-0.3.0-text.json';
+// Today's, as this version writes them: see 'the defaults of this version'.
+import current from '../game/fixtures/defaults-current.json';
 import { MemoryStorage, harness } from './helpers';
 
 const LOADED = 'Loaded, with the unit numbers it was saved with';
@@ -74,17 +78,50 @@ const carried = edited(
 const RELEASES = [
   {
     release: '0.1.0',
+    version: 1,
     stored: v1 as unknown,
     copied: v1 as unknown,
     droneSpeed: { stored: 70, copied: 70, read: 70 },
   },
   {
     release: '0.2.0',
+    version: 2,
     stored: v2 as unknown,
     copied: v2Text as unknown,
     droneSpeed: { stored: 400 / 3.6, copied: 400, read: 400 / 3.6 },
   },
+  {
+    release: '0.3.0',
+    version: 3,
+    stored: v3 as unknown,
+    copied: v3Text as unknown,
+    droneSpeed: { stored: 70, copied: 252, read: 70 },
+  },
 ];
+
+describe('the defaults of this version', () => {
+  it('have a fixture for every older version', () => {
+    // A higher version needs the release it replaces among those above.
+    expect(RELEASES.map((r) => r.version)).toEqual([...Array(CATALOG_VERSION - 1).keys()].map((n) => n + 1));
+  });
+
+  it('are the ones written down for it', () => {
+    const changed =
+      'A default or the version changed. If the version in defaults-current.json has been released: raise ' +
+      'CATALOG_VERSION, put the old value in OLDER_DEFAULTS and keep that file under the release\'s name. ' +
+      'Then write today\'s defaults, stamped, to defaults-current.json.';
+    expect(JSON.parse(JSON.stringify(stampCatalog(DEFAULT_CATALOG))), changed).toEqual(current);
+  });
+});
+
+it('after 0.3.0 the long-range battery hits better, unless the player had set its chance', () => {
+  const path = 'defences.longRange.weapon.hitChance.ballistic';
+  expect(DEFAULT_CATALOG.defences.longRange.weapon?.hitChance.ballistic).toBe(0.95);
+  for (const catalog of [v3, v3Text]) {
+    expect(started(catalog).store.catalog.value.defences.longRange.weapon?.hitChance.ballistic).toBe(0.95);
+    expect(started(edited(catalog, { [path]: 0.6 })).store.catalog.value).toEqual(today({ [path]: 0.6 }));
+  }
+});
 
 describe.each(RELEASES)('after $release', ({ stored, copied, droneSpeed }) => {
   it('gives exactly today\'s defaults for its own defaults, however they were kept', () => {

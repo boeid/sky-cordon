@@ -2,6 +2,7 @@
 import { catalogFor } from './catalog';
 import { moveDebris } from './debris';
 import { resolveThreats } from './damage';
+import { firingState } from './firing';
 import { moveInterceptors } from './interceptors';
 import { makeReport } from './report';
 import { STEPS_PER_SECOND } from './rules';
@@ -12,7 +13,7 @@ import type { SavedState } from './snapshot';
 import type { HeightField } from './terrain';
 import { launchDue, moveThreats, nextLaunchTime, nextOrderStep } from './threats';
 import type { Catalog, Scenario, SimEvent, SimSnapshot, Simulation } from './types';
-import { operateDefences } from './weapons';
+import { heightAbove, operateDefences } from './weapons';
 import { compact, emit, now } from './world';
 import type { World } from './world';
 
@@ -102,6 +103,16 @@ export function createSimulation(scenario: Scenario, terrain: HeightField, catal
     setPriority(threatId, on) {
       const threat = world.threats.find((t) => t.id === threatId);
       if (threat) threat.priority = on;
+    },
+
+    firingState(defenceId, keepThreatId) {
+      const unit = world.defences.find((d) => d.id === defenceId);
+      return unit ? firingState(world, unit, keepThreatId) : null;
+    },
+
+    threatHeight(threatId) {
+      const threat = world.threats.find((t) => t.id === threatId);
+      return threat ? heightAbove(world, threat) : null;
     },
 
     report: () => makeReport(world),

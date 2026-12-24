@@ -16,6 +16,8 @@ import { TURN_STEP_DEG, canHit, fanText, speedText, turnedFacing } from './capab
 import { Segmented, Stepper } from './controls';
 import { PANEL_SPEED_STEP_KMH, speedField, stepEntry, stepValue, typedEntry } from './editorValues';
 import { fanStatus, secondsLeft } from './fans';
+import { FiringLine } from './FiringLine';
+import { heightText } from './firingText';
 import { formatNumber, formatTimeLeft } from './format';
 import { useRunFrame } from './hooks';
 import { Icon, ThreatIcon, UnitIcon } from './icons';
@@ -229,6 +231,7 @@ function RadarFan({
   switching,
   switchS,
   alive,
+  firing,
 }: {
   store: Store;
   unit: ScenarioDefence;
@@ -239,6 +242,8 @@ function RadarFan({
   /** How long a change takes: in a run, what that run goes by. */
   switchS: number;
   alive: boolean;
+  /** Stands right under the switch. */
+  firing: ComponentChildren;
 }) {
   const planning = store.phase.value === 'plan';
   const text = fanText(spec, { ...unit, fan });
@@ -255,6 +260,7 @@ function RadarFan({
       {alive && (
         <>
           <Segmented label="Fan in use" value={fan} options={FANS} onPick={(next) => store.setFan(unit.id, next)} />
+          {firing}
           <p class="sc-fan-status" role="status">
             {switching !== null
               ? fanStatus(fan, switching, switchS)
@@ -317,6 +323,11 @@ function DefenceDetails({ store, onCollapse, onEditNumbers, unit }: Details & { 
   const shown = store.coverage.value;
   const height = shown?.defenceId === unit.id ? shown.heightM : null;
   const weapon = spec.weapon;
+  const firing = phase === 'run' && live && weapon && (
+    <FiringLine store={store} id={unit.id} gun={weapon.type === 'gun'} mode={mode} fan={live.fan} />
+  );
+  // Under the fan switch; at the top for a unit that has none, or none any more.
+  const underSwitch = fanText(spec, unit) !== null && (live?.alive ?? true);
   const radarFan = fanText(spec, unit) && (
     <RadarFan
       store={store}
@@ -326,6 +337,7 @@ function DefenceDetails({ store, onCollapse, onEditNumbers, unit }: Details & { 
       switching={live?.switching ?? null}
       switchS={live?.switchS ?? spec.fanSwitchS}
       alive={live?.alive ?? true}
+      firing={firing}
     />
   );
   // Only while planning, and only for a battery that fires interceptors.
@@ -341,6 +353,7 @@ function DefenceDetails({ store, onCollapse, onEditNumbers, unit }: Details & { 
       actions={phase === 'plan' && <EditButtons store={store} id={unit.id} />}
     >
       {live && !live.alive && <p class="sc-bad">Destroyed</p>}
+      {!underSwitch && firing}
       {/* First: on a small phone the switch, and the buttons that point a fan, are then there without scrolling. */}
       {radarFan}
       {weapon && <CanHitList weapon={weapon} />}
@@ -538,6 +551,8 @@ function ThreatDetails({ store, onCollapse, id }: Details & { id: number }) {
         rows={[
           ['Target', unitLabel(store.scenario.value, catalog, threat.targetId)],
           ['Time to impact', formatTimeLeft(threat.timeToImpact)],
+          // Above the ground or sea, as the batteries measure it.
+          ['Height', heightText(store.sim.value?.threatHeight(id) ?? 0)],
           ['Status', threat.seen ? 'Seen by Blue' : 'Not seen'],
           ['Interceptors on it', threat.assigned],
         ]}

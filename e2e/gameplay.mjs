@@ -1132,7 +1132,7 @@ async function fan() {
   check('and says when the chosen fan is on, and how long a change takes', (await fanLine()) === 'On when the run starts. In a run, changing takes 10 s.', await fanLine());
   check(
     'its panel says it can hit ballistic missiles only',
-    JSON.stringify(await pairs('Can hit')) === JSON.stringify({ Ballistic: '45%', Cruise: 'no', Drone: 'no', Rocket: 'no' }),
+    JSON.stringify(await pairs('Can hit')) === JSON.stringify({ Ballistic: '95%', Cruise: 'no', Drone: 'no', Rocket: 'no' }),
     JSON.stringify(await pairs('Can hit')),
   );
 
@@ -1223,6 +1223,43 @@ async function fan() {
 
   await fanRun(long, high);
   await fanGame(high);
+  await whyNot();
+}
+
+/** Missiles crossing the fan above what the long-range battery reaches: its panel has to say so. */
+async function whyNot() {
+  await freshGame();
+  // Or the high-altitude battery takes them first.
+  await state((s, id) => s.setDefenceMode(id, 'hold'), (await firstOf('defences', 'highAltitude')).id);
+  await startPaused();
+  await skipUntil('a missile too high for the long-range battery', (s) => {
+    const unit = s.sim.value.defences.find((d) => d.kind === 'longRange');
+    const why = s.sim.value.firingState(unit.id);
+    const missile = why?.is === 'high' && s.sim.value.threats.find((t) => t.id === why.threatId);
+    // Close in, where the map shows it well inside the fan: about 100 km.
+    return Boolean(missile) && Math.hypot(missile.pos.lat - unit.pos.lat, (missile.pos.lon - unit.pos.lon) * Math.cos((unit.pos.lat * Math.PI) / 180)) < 1;
+  });
+  await state((s) => s.select({ type: 'defence', id: s.scenario.value.defences.find((d) => d.kind === 'longRange').id }));
+  const line = panel().locator('.sc-firing');
+  await line.waitFor();
+  await sleep(700);
+  const seen = await line.evaluate((p) => {
+    const body = p.closest('.sc-body');
+    const box = p.getBoundingClientRect();
+    return {
+      text: p.innerText.trim(),
+      inView: body.scrollTop === 0 && box.bottom <= body.getBoundingClientRect().bottom,
+      lines: Math.round(box.height / parseFloat(getComputedStyle(p).lineHeight)),
+    };
+  });
+  check(
+    'its panel says why it does not fire, in two lines at most, without scrolling',
+    /^Ballistic missile \d+ km up: too high, this battery reaches 30 km\.$/.test(seen.text) && seen.inView && seen.lines <= 2,
+    `${seen.text} (${seen.lines} lines${seen.inView ? '' : ', out of view'})`,
+  );
+  await shot('39-run-too-high');
+  await state((s) => s.select(null));
+  await tapButton('END');
 }
 
 /** Changing fans during a run, by the quick button and in the panel, and going back over it. */

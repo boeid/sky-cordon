@@ -5,10 +5,15 @@ import type { FanNumber, Vec3 } from './types';
 import { emit, now } from './world';
 import type { Defence, Threat, World } from './world';
 
+/** Between two fans: the coming one is not on yet. */
+export function changingFans(world: World, unit: Defence): boolean {
+  return unit.fans !== null && world.step < unit.fanReadyStep;
+}
+
 /** Whether the point lies where the unit looks: all round, or in the fan that is on. A unit changing fans looks nowhere. */
 export function looksAt(world: World, unit: Defence, point: Vec3): boolean {
   if (!unit.fans) return true;
-  return world.step >= unit.fanReadyStep && inFan(unit.fans[unit.fan === 2 ? 1 : 0], point);
+  return !changingFans(world, unit) && inFan(unit.fans[unit.fan === 2 ? 1 : 0], point);
 }
 
 function sees(world: World, sensor: Defence, threat: Threat): boolean {
