@@ -1,4 +1,6 @@
 /** What is going on during a run: counts, the event feed and the rows of what is in the air. */
+import { useEffect, useRef } from 'preact/hooks';
+
 import type { Store } from '../state/types';
 import { feedEntries } from './eventText';
 import { formatTimeLeft } from './format';
@@ -51,16 +53,29 @@ export function RunStatus({ store }: { store: Store }) {
   );
 }
 
+/**
+ * Brings the chosen one of a row into sight: it may have been tapped on the map, and the panel
+ * that opens makes the blue row shorter.
+ */
+function useChosenInSight(id: string | number | null) {
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (id !== null) row.current?.querySelector('.sc-on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [id]);
+  return row;
+}
+
 export function ThreatStrip({ store }: { store: Store }) {
   useRunFrame(store);
   const sim = store.sim.value;
   const selection = store.selection.value;
+  const row = useChosenInSight(selection?.type === 'threat' ? selection.id : null);
   const scenario = store.scenario.value;
   const catalog = store.catalog.value;
   if (!sim || sim.threats.length === 0) return null;
   const { shown, more } = soonest(sim.threats, (t) => t.timeToImpact, MAX_CHIPS);
   return (
-    <div class="sc-strip" aria-label="Flying threats">
+    <div class="sc-strip" aria-label="Flying threats" ref={row}>
       {shown.map((t) => {
         const chosen = selection?.type === 'threat' && selection.id === t.id;
         const target = unitLabel(scenario, catalog, t.targetId);
@@ -91,12 +106,13 @@ export function InterceptorStrip({ store }: { store: Store }) {
   useRunFrame(store);
   const sim = store.sim.value;
   const selection = store.selection.value;
+  const row = useChosenInSight(selection?.type === 'interceptor' ? selection.id : null);
   const scenario = store.scenario.value;
   const catalog = store.catalog.value;
   if (!sim || sim.interceptors.length === 0) return null;
   const { shown, more } = soonest(sim.interceptors, (it) => it.timeToTarget, MAX_CHIPS);
   return (
-    <div class="sc-strip sc-strip-blue" aria-label="Flying interceptors">
+    <div class="sc-strip sc-strip-blue" aria-label="Flying interceptors" ref={row}>
       {shown.map((it) => {
         const chosen = selection?.type === 'interceptor' && selection.id === it.id;
         const time = formatTimeLeft(it.timeToTarget);

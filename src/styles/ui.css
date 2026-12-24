@@ -434,8 +434,9 @@
 .sc-skip-area {
   position: absolute;
   top: var(--below-bar);
-  left: 0;
-  right: 0;
+  /* Between the counts and what stands on the right. */
+  left: calc(var(--left) + 202px);
+  right: calc(var(--right) + var(--taken, 0px));
   display: flex;
   justify-content: center;
 }
@@ -443,6 +444,7 @@
 .sc-skipping {
   padding: 6px 14px;
   font-weight: 600;
+  text-align: center;
   pointer-events: none;
 }
 
@@ -1147,18 +1149,21 @@
   max-width: calc(100% - var(--left) - var(--right) - var(--taken, 0px));
 }
 
-/* The room on the right that is taken, for this row and for the notices. */
+/* The room on the right that is taken, for this row, the notices and the word on skipping. */
 .sc-fans ~ .sc-strip-blue,
+.sc-fans ~ .sc-skip-area,
 .sc-fans ~ .sc-toast-area {
   --taken: 124px;
 }
 
 .sc-inspector ~ .sc-strip-blue,
+.sc-inspector ~ .sc-skip-area,
 .sc-inspector ~ .sc-toast-area {
   --taken: calc(var(--inspector) + 6px);
 }
 
 .sc-fans-beside ~ .sc-strip-blue,
+.sc-fans-beside ~ .sc-skip-area,
 .sc-fans-beside ~ .sc-toast-area {
   --taken: calc(var(--inspector) + 130px);
 }

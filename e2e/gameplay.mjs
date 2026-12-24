@@ -637,6 +637,12 @@ async function interceptorRow(from) {
   await panel().waitFor();
   const it = await chosenShot();
   check('a tap on a card selects that interceptor', it !== null && (await state((s) => s.selection.value.type)) === 'interceptor');
+  await frames(2);
+  const inSight = await page.evaluate(() => {
+    const [row, card] = ['.sc-strip-blue', '.sc-card.sc-on'].map((q) => document.querySelector(q)?.getBoundingClientRect());
+    return Boolean(row && card && card.left >= row.left - 1 && card.right <= row.right + 1);
+  });
+  check('and its card is in sight, though the row now ends at the panel', inSight);
   const facts = Object.fromEntries(
     await panel().locator('.sc-facts > div').evaluateAll((rows) => rows.map((r) => [r.querySelector('dt').textContent, r.querySelector('dd').textContent])),
   );
