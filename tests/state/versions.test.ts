@@ -125,6 +125,17 @@ describe.each(RELEASES)('after $release', ({ stored, copied, droneSpeed }) => {
     expect(pasted(text(copy)).store.catalog.value).toEqual(expected);
   });
 
+  it('gives the oil refinery, which it did not have, its default', () => {
+    const refinery = { name: 'Oil refinery', hp: 90 };
+    const changes = { 'sites.city.hp': 500 };
+    for (const data of [stored, copied]) expect(data).not.toHaveProperty('sites.refinery');
+    expect(started(edited(stored, changes)).store.catalog.value.sites.refinery).toEqual(refinery);
+    expect(loaded(edited(stored, changes)).store.catalog.value.sites.refinery).toEqual(refinery);
+    expect(pasted(text(edited(copied, changes))).store.catalog.value.sites.refinery).toEqual(refinery);
+    // No default number changed with it, so the version of the stored numbers stays.
+    expect(CATALOG_VERSION).toBe(3);
+  });
+
   it('keeps an edited name', () => {
     const changes = { 'defences.longRange.name': 'Old faithful' };
     expect(started(edited(stored, changes)).store.catalog.value).toEqual(today(changes));
@@ -134,6 +145,8 @@ describe.each(RELEASES)('after $release', ({ stored, copied, droneSpeed }) => {
 
   it('keeps whichever single number was edited', () => {
     for (const field of CATALOG_FIELDS) {
+      // Neither had an oil refinery: see below.
+      if (field.kind === 'refinery') continue;
       const old = getCatalogValue(stored as Catalog, field) as number | undefined;
       // 0.1.0 had no sectors.
       if (old === undefined) continue;
@@ -220,7 +233,7 @@ describe('within this version', () => {
     const storage = new MemoryStorage();
     const { store } = harness({ storage });
     // All of 0.1.0's numbers, set by hand: nothing but the version tells it from one left behind.
-    const fields = CATALOG_FIELDS.filter((f) => getCatalogValue(v1 as Catalog, f) !== undefined);
+    const fields = CATALOG_FIELDS.filter((f) => f.kind !== 'refinery' && getCatalogValue(v1 as Catalog, f) !== undefined);
     for (const field of fields) store.setCatalogValue(field, getCatalogValue(v1 as Catalog, field));
     for (const field of fields) {
       expect(getCatalogValue(store.catalog.value, field)).toBe(getCatalogValue(v1 as Catalog, field));

@@ -1,4 +1,4 @@
-export type SiteKind = 'city' | 'airfield' | 'power' | 'harbour';
+export type SiteKind = 'city' | 'airfield' | 'power' | 'harbour' | 'refinery';
 export type DefenceKind = 'radar' | 'longRange' | 'highAltitude' | 'mediumRange' | 'shortRange' | 'gun';
 export type ThreatKind = 'ballistic' | 'cruise' | 'drone' | 'rocket';
 export type DefenceMode = 'auto' | 'hold';
@@ -197,6 +197,15 @@ export interface InterceptorState extends FlyingState {
   readonly kind: DefenceKind;
   readonly defenceId: string;
   readonly threatId: number;
+  /** The kind of that threat, which stays known for the moment between its end and this one's. */
+  readonly threatKind: ThreatKind;
+  /** The hit chance it was fired with: the run's number, whatever the unit editor says by now. */
+  readonly hitChance: number;
+  /**
+   * About how many seconds until it gets there, as if it already flew at full speed
+   * straight at its threat. For the display only: no rule may depend on it.
+   */
+  readonly timeToTarget: number;
 }
 
 export interface DebrisState extends FlyingState {

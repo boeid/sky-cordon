@@ -6,8 +6,9 @@ export function HelpText() {
         wheel, and Ctrl-drag.
       </p>
       <p>
-        <b>Plan.</b> Put down sites to protect and Blue defences from the left panel. Put down Red launchers and give
-        each one strikes with "Add strike", or use "Generate attack". "Quick start here" does it all.
+        <b>Plan.</b> Put down sites to protect and Blue defences from the left panel. The sites are cities, airfields,
+        power stations, harbours and oil refineries. Put down Red launchers and give each one strikes with "Add strike",
+        or use "Generate attack". "Quick start here" does it all.
       </p>
       <p>
         <b>Radar fans.</b> The long-range and high-altitude batteries have two radar fans and use one at a time. A
@@ -25,7 +26,8 @@ export function HelpText() {
       <p>
         <b>Run.</b> Press RUN. Speed time up to 240x, skip to the next launch, or "Skip to the action" to jump to the
         next interceptor, gun burst or impact. Tap a threat to follow it or give it priority. A defence can be told to
-        hold fire.
+        hold fire. A blue row above the red one shows your interceptors in the air, soonest first: tap one to follow it
+        or see its target.
       </p>
       <p>
         <b>Rewind.</b> "10 s" next to pause goes back ten seconds. Tap the clock for the timeline: drag it to any

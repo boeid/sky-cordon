@@ -355,6 +355,27 @@ async function planning() {
   check('the graphics quality setting reaches the viewer', high > before && (await samples()) === before, `MSAA ${before} to ${high}`);
   await tapButton('Close the menu');
   await shot('02-planning');
+  await refinery();
+}
+
+/** The oil refinery from the palette. It is taken away again, so that the game stays the known one. */
+async function refinery() {
+  if (await button('Units').count()) await tapButton('Units');
+  await tapTab('Sites');
+  await tapButton(/^Oil refinery/);
+  // Free of the palette and the top bar, and clear of the units in the middle.
+  const spot = await landNear({ x: 620, y: 300 });
+  await tapAt(spot, 'a place for the refinery');
+  const placed = await state((s) => s.scenario.value.sites.filter((x) => x.kind === 'refinery'));
+  check('the oil refinery is placed from the palette', placed.length === 1, await state((s) => s.notice.value?.text ?? ''));
+  await tapButton('Done');
+  await state((s, id) => s.select({ type: 'site', id }), placed[0].id);
+  await frames(2);
+  const shown = await panel().innerText();
+  check('its panel says what it is and how much it takes', /Oil refinery/.test(shown) && /90/.test(shown), shown.replace(/\s+/g, ' '));
+  await shot('39-refinery');
+  await tapButton('Delete');
+  check('and it can be deleted', await state((s) => s.scenario.value.sites.every((x) => x.kind !== 'refinery') && s.selection.value === null));
 }
 
 async function inspectors() {
@@ -541,6 +562,168 @@ async function running() {
   await shot('06-follow');
   await tapButton('Follow');
   check('Follow lets go again', await state((s) => s.cameraMode.value === 'free'));
+  await state((s) => s.select(null));
+  await interceptorRow(after);
+}
+
+/** The blue row covers nothing and nothing covers it; its cards are smaller than the red ones and big enough. */
+async function rowClear(what) {
+  await frames(2);
+  const found = await page.evaluate(() => {
+    const boxes = (q) => [...document.querySelectorAll(q)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+    const meet = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+    const others = ['.sc-strip:not(.sc-strip-blue)', '.sc-inspector', '.sc-open-inspector', '.sc-fans', '.sc-counts', '.sc-feed li', '.sc-timeline', '.sc-toast', '.sc-topbar button'];
+    const [row] = boxes('.sc-strip-blue');
+    const cards = boxes('.sc-card');
+    const red = boxes('.sc-chip')[0];
+    return {
+      over: row ? others.filter((q) => boxes(q).some((b) => meet(row, b))) : ['nothing: there is no blue row'],
+      small: cards.filter((c) => c.width < 44 || c.height < 44 || (red && (c.width >= red.width || c.height >= red.height))).length,
+      above: !row || !red || row.bottom <= red.top,
+    };
+  });
+  check(`${what}: the blue row is above the red one and covers nothing`, found.over.length === 0 && found.above, found.over.join(', '));
+  check(`${what}: its cards are a little smaller than the red ones and at least 44 px`, found.small === 0, `${found.small} are not`);
+}
+
+/** The row, as the screen has it and as the run does. */
+const cardsShown = () => page.locator('.sc-card').evaluateAll((all) => all.map((c) => `${c.querySelector('.sc-ellipsis').textContent} ${c.querySelector('.sc-chip-time').textContent}`));
+const cardsWanted = () =>
+  state((s) => {
+    const names = { ballistic: 'Ballistic', cruise: 'Cruise', drone: 'Drone', rocket: 'Rocket' };
+    const left = (t) => {
+      const n = Math.max(0, Math.ceil(t - 1e-6));
+      return n < 60 ? `${n} s` : `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+    };
+    return [...s.sim.value.interceptors]
+      .sort((a, b) => a.timeToTarget - b.timeToTarget || a.id - b.id)
+      .slice(0, 24)
+      .map((it) => `${names[it.threatKind]} ${left(it.timeToTarget)}`);
+  });
+const chosenShot = () => state((s) => s.sim.value.interceptors.find((i) => i.id === s.selection.value?.id) ?? null);
+
+/** Which marks are on the map for a selection, and how far each is from a place in the air. */
+const marksAt = (places) =>
+  page.evaluate((all) => {
+    const { scene } = window.__sky.viewer;
+    const at = all.map(({ lon, lat, h }) => scene.globe.ellipsoid.cartographicToCartesian({ longitude: (lon * Math.PI) / 180, latitude: (lat * Math.PI) / 180, height: h }));
+    const found = { highlight: [], reticle: [] };
+    for (let i = 0; i < scene.primitives.length; i++) {
+      const list = scene.primitives.get(i);
+      if (typeof list.get !== 'function' || typeof list.length !== 'number') continue;
+      for (let j = 0; j < list.length; j++) {
+        const o = list.get(j);
+        const mark = typeof o.image === 'string' && o.show ? /^sc:mark:(highlight|reticle)$/.exec(o.image)?.[1] : null;
+        if (mark) found[mark].push(at.map((p) => Math.round(Math.hypot(o.position.x - p.x, o.position.y - p.y, o.position.z - p.z))));
+      }
+    }
+    return found;
+  }, places);
+
+/** The blue row above the red one: a card for each interceptor in the air, its panel, and a tap on the map. */
+async function interceptorRow(from) {
+  const left = await state((s) => s.sim.value.time);
+  await state((s, t) => s.seek(t), from);
+  await skipUntil('several interceptors with time to go', (s) => s.sim.value.interceptors.length >= 3 && s.sim.value.interceptors.some((i) => i.timeToTarget > 9), { step: 0.5 });
+  await state((s) => s.fitScenario());
+  await settle();
+  const [shown, wanted] = [await cardsShown(), await cardsWanted()];
+  check('the blue row has a card for every interceptor in the air, soonest first', JSON.stringify(shown) === JSON.stringify(wanted), `${shown.join(', ')} | ${wanted.join(', ')}`);
+  await rowClear('in a fight');
+  await shot('40-interceptor-row');
+
+  // The one with the longest to go stays up for what follows.
+  await page.locator('.sc-card').last().tap();
+  await panel().waitFor();
+  const it = await chosenShot();
+  check('a tap on a card selects that interceptor', it !== null && (await state((s) => s.selection.value.type)) === 'interceptor');
+  const facts = Object.fromEntries(
+    await panel().locator('.sc-facts > div').evaluateAll((rows) => rows.map((r) => [r.querySelector('dt').textContent, r.querySelector('dd').textContent])),
+  );
+  check(
+    'its panel says where from, after what, and how long, fast, high and likely',
+    Object.keys(facts).join() === 'From,Target,Time to go,Speed,Height,Chance to hit' &&
+      /battery/.test(facts.From) && facts.Speed === `${Math.round(it.speed * 3.6)} km/h` && / k?m$/.test(facts.Height) && /^\d+%$/.test(facts['Chance to hit']),
+    JSON.stringify(facts),
+  );
+  const prey = await state((s, id) => s.sim.value.threats.find((t) => t.id === id)?.pos ?? null, it.threatId);
+  const marks = await marksAt([it.pos, prey]);
+  check(
+    'it is ringed on the map, and its threat has the sight, up in the air',
+    marks.highlight.length === 1 && marks.highlight[0][0] < 100 && marks.reticle.length === 1 && marks.reticle[0][1] < 100,
+    JSON.stringify(marks),
+  );
+  await rowClear('with its panel open');
+  await tapButton('Timeline');
+  await state((s) => s.notify('Press back again to leave'));
+  await rowClear('with the timeline and a notice too');
+  await shot('41-interceptor-panel');
+  await tapButton('Timeline');
+
+  await panel().getByRole('button', { name: 'Follow' }).tap();
+  await settle();
+  const range = () =>
+    page.evaluate(({ lon, lat, h }) => {
+      const { scene, camera } = window.__sky.viewer;
+      const p = scene.globe.ellipsoid.cartographicToCartesian({ longitude: (lon * Math.PI) / 180, latitude: (lat * Math.PI) / 180, height: h });
+      return Math.hypot(p.x - camera.positionWC.x, p.y - camera.positionWC.y, p.z - camera.positionWC.z);
+    }, it.pos);
+  const behind = await range();
+  check('Follow puts the camera behind it', (await state((s) => s.cameraMode.value)) === 'follow' && behind > 2000 && behind < 8000, `${behind.toFixed()} m`);
+  await shot('42-interceptor-follow');
+
+  await panel().getByRole('button', { name: 'Show target' }).tap();
+  check('Show target selects its threat', await state((s, id) => s.selection.value?.type === 'threat' && s.selection.value.id === id, it.threatId));
+  await state((s) => s.setCameraMode('free'));
+
+  // Past its time: gone, and back again after going back.
+  await state((s, id) => s.select({ type: 'interceptor', id }), it.id);
+  await panel().getByRole('button', { name: 'Follow' }).tap();
+  await frames(3);
+  const before = await state((s) => s.sim.value.time);
+  await skipUntil('that interceptor to be gone', (s) => !s.sim.value.interceptors.some((i) => i.id === s.selection.value.id), { step: 0.5 });
+  await sleep(300);
+  await frames(3);
+  check(
+    'once it is gone the panel says so, and the camera is free again',
+    /Not in the air/.test(await panel().innerText()) && (await state((s) => s.cameraMode.value)) === 'free',
+  );
+  await state((s, t) => s.seek(t), before);
+  await sleep(300);
+  await frames(3);
+  const [again, due] = [await cardsShown(), await cardsWanted()];
+  check('going back brings it, its panel and the row again', (await chosenShot())?.id === it.id && /Time to go/.test(await panel().innerText()) && JSON.stringify(again) === JSON.stringify(due));
+  await state((s) => s.select(null));
+  await mapTap();
+  // Back to where the game stood, for the report.
+  await state((s, t) => s.seek(t), left);
+}
+
+/** A tap on an interceptor on the map, one that is clear of every threat and unit, seen from right above. */
+async function mapTap() {
+  await skipUntil(
+    'an interceptor well away from everything',
+    (s) => {
+      const { interceptors, threats, sites, defences, launchers } = s.sim.value;
+      const apart = (a, b) => Math.hypot(a.pos.lat - b.pos.lat, (a.pos.lon - b.pos.lon) * Math.cos((a.pos.lat * Math.PI) / 180)) * 111_000;
+      return interceptors.some((i) => [...threats, ...sites, ...defences, ...launchers].every((o) => apart(i, o) > 1500));
+    },
+    { step: 0.25 },
+  );
+  const it = await state((s) => {
+    const { interceptors, threats, sites, defences, launchers } = s.sim.value;
+    const apart = (a, b) => Math.hypot(a.pos.lat - b.pos.lat, (a.pos.lon - b.pos.lon) * Math.cos((a.pos.lat * Math.PI) / 180)) * 111_000;
+    return interceptors.find((i) => [...threats, ...sites, ...defences, ...launchers].every((o) => apart(i, o) > 1500));
+  });
+  await page.evaluate((view) => window.__sky.setCamera(view), { lon: it.pos.lon, lat: it.pos.lat, height: it.pos.h + 6000, heading: 0, pitch: -90, roll: 0 });
+  await settle();
+  const at = await page.evaluate(({ lon, lat, h }) => {
+    const { scene } = window.__sky.viewer;
+    const p = scene.cartesianToCanvasCoordinates(scene.globe.ellipsoid.cartographicToCartesian({ longitude: (lon * Math.PI) / 180, latitude: (lat * Math.PI) / 180, height: h }));
+    return p ? { x: p.x, y: p.y } : null;
+  }, it.pos);
+  await tapAt(at, 'the interceptor on the map');
+  check('a tap on an interceptor on the map selects it', await state((s, id) => s.selection.value?.type === 'interceptor' && s.selection.value.id === id, it.id), await state((s) => JSON.stringify(s.selection.value)));
   await state((s) => s.select(null));
 }
 
@@ -773,7 +956,7 @@ async function numbers() {
   const lines = () =>
     page.locator('.sc-entry').evaluateAll((all) => Object.fromEntries(all.map((e) => [e.querySelector('.sc-entry-name').textContent.trim(), e.querySelector('.sc-entry-can').textContent.replace(/\s+/g, ' ').trim()])));
   const wanted = {
-    Sites: { City: '100 hit points', Harbour: '120 hit points' },
+    Sites: { City: '100 hit points', Harbour: '120 hit points', 'Oil refinery': '90 hit points' },
     Blue: { 'Radar station': 'no weapon, sees 300 km', 'Long-range battery': 'hits ballistic', 'High-altitude battery': 'hits ballistic', 'Short-range battery': 'hits cruise, drone, rocket' },
     Red: { 'Ballistic launcher': '5500 km/h, up to 2000 km', 'Cruise launcher': '805 km/h, up to 1500 km', 'Drone launch site': '315 km/h, up to 1000 km', 'Rocket battery': '1980 km/h, up to 60 km' },
   };

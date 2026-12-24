@@ -16,6 +16,7 @@ export const DEFAULT_CATALOG: Catalog = {
     airfield: { name: 'Airfield', hp: 150 },
     power: { name: 'Power station', hp: 80 },
     harbour: { name: 'Harbour', hp: 120 },
+    refinery: { name: 'Oil refinery', hp: 90 },
   },
   defences: {
     radar: { ...base, name: 'Radar station', sensorKm: 300, cost: 2, weapon: null },

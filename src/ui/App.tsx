@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { connectSound } from '../audio';
+import { isFlying } from '../state/types';
 import type { Store } from '../state/types';
 import { backHandler, closeTopLayer } from './backButton';
 import type { BackWindow } from './backButton';
@@ -14,7 +15,7 @@ import { Menu } from './Menu';
 import { Palette } from './Palette';
 import type { PaletteTab } from './Palette';
 import { ReportDialog } from './ReportDialog';
-import { RunStatus, SkipStatus, ThreatStrip } from './RunHud';
+import { InterceptorStrip, RunStatus, SkipStatus, ThreatStrip } from './RunHud';
 import { Timeline } from './Timeline';
 import { ToolBanner } from './ToolBanner';
 import { TopBar } from './TopBar';
@@ -61,6 +62,7 @@ function selectionName(store: Store): string | null {
     const threat = store.sim.peek()?.threats.find((t) => t.id === selection.id);
     return threat ? THREAT_NAMES[threat.kind] : 'Threat';
   }
+  if (selection.type === 'interceptor') return 'Interceptor';
   return unitLabel(store.scenario.value, store.catalog.value, String(selection.id));
 }
 
@@ -159,12 +161,14 @@ export function App({ store, extras }: { store: Store; extras: UiExtras }) {
           <Icon name="back" />
         </button>
       )}
-      {/* A battery's own panel has the switch. Looking at a threat is when the buttons are needed most. */}
-      {!modal && phase === 'run' && (!inspectorShown || selection?.type === 'threat') && (
+      {/* A battery's own panel has the switch. Looking at what flies is when the buttons are needed most. */}
+      {!modal && phase === 'run' && (!inspectorShown || isFlying(selection)) && (
         <FanButtons store={store} place={inspectorShown ? 'beside' : inspector ? 'under' : 'corner'} />
       )}
       {!modal && phase === 'run' && <RunStatus store={store} />}
       {!modal && phase === 'run' && <ThreatStrip store={store} />}
+      {/* After the panel and the fan buttons: the styles end this row where they begin. */}
+      {!modal && phase === 'run' && <InterceptorStrip store={store} />}
       {!modal && phase === 'run' && <SkipStatus store={store} />}
       {!modal && <ToolBanner store={store} />}
       <Toast store={store} />

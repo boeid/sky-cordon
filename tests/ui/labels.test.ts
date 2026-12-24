@@ -27,6 +27,8 @@ describe('labels', () => {
   it('offers follow only for a threat and unit view only with a selection', () => {
     expect(cameraAvailability('plan', null)).toEqual({ free: true, follow: false, topDown: true, unitView: false });
     expect(cameraAvailability('run', { type: 'threat', id: 3 }).follow).toBe(true);
+    expect(cameraAvailability('run', { type: 'interceptor', id: 4 }).follow).toBe(true);
+    expect(cameraAvailability('run', { type: 'site', id: 's1' }).follow).toBe(false);
     expect(cameraAvailability('plan', { type: 'site', id: 's1' }).unitView).toBe(true);
   });
 

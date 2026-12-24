@@ -27,7 +27,7 @@ function Svg({ children, size = 22 }: { children: ComponentChildren; size?: numb
   );
 }
 
-const SITE_KINDS: readonly string[] = ['city', 'airfield', 'power', 'harbour'];
+const SITE_KINDS: readonly string[] = ['city', 'airfield', 'power', 'harbour', 'refinery'];
 const THREAT_KINDS: readonly string[] = ['ballistic', 'cruise', 'drone', 'rocket'];
 
 const pictures = new Map<string, string>();
@@ -53,7 +53,7 @@ export function UnitIcon({ kind, size = 28 }: { kind: UnitKind; size?: number | 
 }
 
 /** Something flying, exactly as it looks on the map. */
-export function ThreatIcon({ kind, size = 24 }: { kind: ThreatKind; size?: number | undefined }) {
+export function ThreatIcon({ kind, size = 24 }: { kind: ThreatKind | 'interceptor'; size?: number | undefined }) {
   return <Picture id={{ type: 'flyer', kind }} size={size} />;
 }
 

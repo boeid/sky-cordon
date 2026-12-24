@@ -57,8 +57,13 @@ export type Tool =
   /** The next tap on the map points this defence's sensor fan there (`setFacing`). */
   | { type: 'face'; id: string };
 
-/** `id` is a string for placed units and a number for threats. */
-export type Selection = { type: UnitGroup | 'threat'; id: string | number } | null;
+/** `id` is a string for placed units and a number for what flies: threats and interceptors. */
+export type Selection = { type: UnitGroup | 'threat' | 'interceptor'; id: string | number } | null;
+
+/** Whether what is selected is in the air: only a run has such things, and they come and go. */
+export function isFlying(selection: Selection): boolean {
+  return selection?.type === 'threat' || selection?.type === 'interceptor';
+}
 
 export type CameraMode = 'free' | 'follow' | 'topDown' | 'unitView';
 

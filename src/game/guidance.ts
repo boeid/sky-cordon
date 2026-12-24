@@ -39,6 +39,16 @@ export function closingSpeed(los: Vec3, direction: Vec3, speed: number, targetVe
   return speed * (along > HEADING_ON_COS ? along : 1) - dot(targetVelocity, los);
 }
 
+/**
+ * The time to go that the player is told. Full speed, and as if already heading
+ * there, so that the number is steady from the launch on.
+ */
+export function timeToTarget(from: Vec3, fullSpeed: number, targetPos: Vec3, targetVelocity: Vec3): number {
+  const offset = sub(targetPos, from);
+  const closing = fullSpeed - dot(targetVelocity, normalize(offset));
+  return length(offset) / Math.max(MIN_CLOSING_SPEED, closing);
+}
+
 /** Unit direction to where the threat will be after the estimated time to go. */
 export function leadDirection(
   from: Vec3,

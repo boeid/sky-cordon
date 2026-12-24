@@ -86,6 +86,26 @@ function harbour(ctx: Ctx, fill: string): void {
   anchor(11, fill);
 }
 
+/** A flare stack with its flame, two columns of different height and a ball tank. */
+function refinery(ctx: Ctx, fill: string): void {
+  // The stack and the columns stand on one base.
+  poly(ctx, [[3, 95], [3, 83], [9, 83], [9, 43], [19, 43], [19, 83], [31, 83], [31, 22], [35, 15], [42, 15],
+    [46, 22], [46, 83], [55, 83], [55, 48], [59, 43], [65, 43], [69, 48], [69, 83], [97, 83], [97, 95]]);
+  solid(ctx, fill);
+  // The flame stands free of its stack and leans with the wind.
+  ctx.beginPath();
+  ctx.moveTo(19, 2);
+  ctx.bezierCurveTo(19, 13, 30, 17, 27, 27);
+  ctx.bezierCurveTo(24, 37, 4, 37, 2, 26);
+  ctx.bezierCurveTo(1, 18, 7, 16, 8, 9);
+  ctx.bezierCurveTo(14, 13, 11, 18, 15, 20);
+  ctx.bezierCurveTo(19, 16, 15, 9, 19, 2);
+  ctx.closePath();
+  solid(ctx, fill, 10);
+  circle(ctx, 79, 66, 17);
+  solid(ctx, fill);
+}
+
 // ---------------------------------------------------------------- defences and launchers: badges
 
 type Glyph = (ctx: Ctx) => void;
@@ -199,7 +219,7 @@ const LAUNCHERS: Record<string, Badge> = {
   },
 };
 
-const SITES: Record<string, (ctx: Ctx, fill: string) => void> = { city, airfield, power, harbour };
+const SITES: Record<string, (ctx: Ctx, fill: string) => void> = { city, airfield, power, harbour, refinery };
 
 function unit(ctx: Ctx, id: Extract<IconId, { type: 'unit' }>): void {
   if (id.group === 'site') {

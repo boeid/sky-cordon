@@ -18,6 +18,13 @@ export function formatTimeLeft(seconds: number): string {
   return total < 60 ? `${total} s` : formatClock(total);
 }
 
+/** A height in metres as the player reads it: whole metres low down, then km. */
+export function formatHeight(metres: number): string {
+  if (!Number.isFinite(metres)) return '-';
+  const whole = Math.round(metres);
+  return whole < 1000 ? `${Math.max(0, whole)} m` : `${formatNumber(metres / 1000, 1)} km`;
+}
+
 /** How far along `value` is between 0 and `max`, 0 to 1. */
 export function shareOf(value: number, max: number): number {
   if (!(max > 0) || !Number.isFinite(value)) return 0;
