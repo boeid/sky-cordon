@@ -622,10 +622,6 @@
   border-color: var(--accent);
 }
 
-.sc-phase-run .sc-btn.sc-open-palette {
-  display: none;
-}
-
 .sc-head {
   display: flex;
   align-items: center;

@@ -2228,13 +2228,23 @@ async function smallClear(what) {
   );
 }
 
-/** A tap on a unit on the map, from right above it. */
-async function tapUnit(unit, what) {
+/** A tap on a unit on the map, from above: in the middle of the screen, or `at` another place on it. */
+async function tapUnit(unit, what, at = null) {
   await state((s) => s.setCameraMode('free'));
-  await look({ north: 0, east: 0, height: 9000, pitch: -90 }, unit.pos);
+  const above = (pos) => look({ north: 0, east: 0, height: 9000, pitch: -90 }, pos);
+  await above(unit.pos);
+  // Straight down, the ground across the middle from there has to come to the middle.
+  if (at) await above(await groundAt({ x: Number(options.width) - at.x, y: Number(options.height) - at.y }));
   await tapPlace(unit.pos, what);
   await until(`${what} to be selected`, (s, id) => s.selection.value?.id === id, unit.id, 5000);
 }
+
+const groundAt = (at) =>
+  page.evaluate((spot) => {
+    const { scene, camera } = window.__sky.viewer;
+    const { longitude, latitude } = scene.globe.ellipsoid.cartesianToCartographic(camera.pickEllipsoid(spot));
+    return { lon: (longitude * 180) / Math.PI, lat: (latitude * 180) / Math.PI };
+  }, at);
 
 /** What the player makes small stays small, through everything, until the player opens it. */
 async function panelsStay() {
@@ -2333,6 +2343,11 @@ async function panelsStay() {
   await panelsAre('made small, a selection while planning leaves the units open', { page: 'small', units: 'open' });
   await smallClear('while planning');
   await shot('51-small-planning');
+  const spotOf = async (it) => it.boundingBox().then((b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 }));
+  const underButton = await spotOf(smallButton());
+  await state((s) => s.select(null));
+  await tapUnit(units.battery, 'the battery where its button comes up', underButton);
+  await staysSmall('a unit tapped where the small button comes up');
   await state((s) => s.select(null));
   await tapTab('Blue');
   await tapButton(/^Medium-range/);
@@ -2361,6 +2376,10 @@ async function panelsStay() {
   await settle();
   await tapUnit(units.battery, 'the battery after another restart');
   await panelsAre('and so it is after a restart', { page: 'open' });
+  const underClose = await spotOf(button('Close'));
+  await state((s) => s.select(null));
+  await tapUnit(units.battery, 'the battery where the page comes up', underClose);
+  await panelsAre('the tap that brings the page up presses nothing on it', { page: 'open' });
 
   // "Units" only puts it aside, to make room.
   await tapButton('Units');
