@@ -766,13 +766,13 @@ export function createStore(deps: StoreDeps): Store {
     const before = history.reached;
     history.input(input);
     batch(() => {
-      // An order that cuts off a later course frees its numbers: whatever is not up yet may come to
-      // be something else under the same number.
+      // An order that cuts off a later course frees its numbers: a threat or an interceptor that is
+      // not up yet may come to be another one under the same number.
       const chosen = selection.peek();
-      if (history.reached < before && isFlying(chosen)) {
-        const run = sim.peek();
-        const up = [...(run?.threats ?? []), ...(run?.interceptors ?? [])];
-        if (!up.some((it) => it.id === chosen?.id)) selection.value = null;
+      const run = sim.peek();
+      if (run && history.reached < before && isFlying(chosen)) {
+        const flying = chosen?.type === 'threat' ? run.threats : run.interceptors;
+        if (!flying.some((x) => x.id === chosen?.id)) selection.value = null;
       }
       reached.value = history.reached;
       frame.value = frame.peek() + 1;

@@ -180,7 +180,7 @@ describe.each(RELEASES)('after $release', ({ stored, copied, droneSpeed }) => {
 
   it('keeps whichever single number was edited', () => {
     for (const field of CATALOG_FIELDS) {
-      // Neither had an oil refinery: see below.
+      // Neither had an oil refinery: see above.
       if (field.kind === 'refinery') continue;
       const old = getCatalogValue(stored as Catalog, field) as number | undefined;
       // 0.1.0 had no sectors.

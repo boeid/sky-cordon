@@ -48,8 +48,9 @@ or, for the version that ships: `npm run build`, then `npm run preview` (http://
 - **During the run:** pause, 1x to 240x, skip to the next launch, or skip to the action (the next
   interceptor, gun burst or impact). Tap a threat, or its chip along the bottom, to follow it or give
   it priority. The camera button goes round Free, Follow, Top down and Unit view.
-- **Your interceptors:** a blue row above the red one has one card for each in the air, soonest first; tap one, or
-  the interceptor on the map, to see what it is after, follow it or go to its target.
+- **Your interceptors:** a blue row above the red one has one card for each in the air, soonest
+  first; tap one, or the interceptor on the map, to see what it is after, follow it or go to its
+  target.
 - **Going back:** the *10 s* button next to pause, or tap the clock for a timeline to drag. The run is
   then paused; Play goes on at 1x. The report has *Rewind 30 s*. What you told batteries and threats
   is done again as the time comes round; a new order there replaces what came after it.
