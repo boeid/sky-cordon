@@ -21,7 +21,7 @@ import { formatHeight, formatNumber, formatPercent, formatTimeLeft } from './for
 import { useRunFrame } from './hooks';
 import { Icon, ThreatIcon, UnitIcon } from './icons';
 import { THREAT_NAMES, kindName, unitLabel } from './labels';
-import { missilesLeft, missilesText, standBoxes } from './stands';
+import { loadText, missilesLeft, standBoxes } from './stands';
 import type { StandBox } from './stands';
 import type { EditorTarget } from './UnitEditor';
 
@@ -175,7 +175,7 @@ function SiteDetails({ store, onCollapse, onEditNumbers, site }: Details & { sit
 }
 
 /**
- * `left` is what a run says is left; a battery's launchers then stand above with their missiles.
+ * `left` is what a run says a gun has left. A battery's missiles stand above, not here.
  * `speedShown`: the interceptor speed already stands in a stepper above.
  */
 function defenceFacts(
@@ -191,7 +191,6 @@ function defenceFacts(
       ['Target height', `${formatNumber(w.minTargetKm)} to ${formatNumber(w.maxTargetKm)} km`],
     );
     if (w.type === 'gun') rows.push(['Bursts', left === null ? w.ammo : `${left} / ${w.ammo}`]);
-    else if (left === null) rows.push(['Launchers', w.launchers], ['Missiles', missilesText(w.launchers, w.ammo)]);
     rows.push(
       ...(w.type === 'gun' || speedShown ? [] : ([['Interceptor speed', speedText(w.speed)]] as const)),
       ['Reload', `${formatNumber(w.reloadS)} s`],
@@ -291,7 +290,7 @@ function RadarFan({
           <p class="sc-fan-status" role="status">
             {switching !== null
               ? fanStatus(fan, switching, switchS)
-              : `On when the run starts. In a run, changing takes ${switchS} s.`}
+              : `On at the start. Changing takes ${switchS} s.`}
           </p>
         </>
       )}
@@ -379,6 +378,8 @@ function DefenceDetails({ store, onCollapse, onEditNumbers, unit }: Details & { 
       onCollapse={onCollapse}
       actions={phase === 'plan' && <EditButtons store={store} id={unit.id} />}
     >
+      {/* In a run the boxes below say it, launcher by launcher. */}
+      {phase === 'plan' && weapon?.type === 'missile' && <p class="sc-load">{loadText(weapon.launchers, weapon.ammo)}</p>}
       {live && !live.alive && <p class="sc-bad">Destroyed</p>}
       {!underSwitch && firing}
       {/* First: on a small phone the switch, and the buttons that point a fan, are then there without scrolling. */}

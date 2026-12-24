@@ -47,13 +47,24 @@ export function listenForTaps(
     if (tap && e.target === canvas) onTap(tap.x, tap.y, tap.type);
   };
   const cancel = (e: PointerEvent): void => taps.cancel(e.pointerId);
+  /**
+   * A browser makes a click of every tap, where the finger was and after what the tap did. That
+   * would press the button that the tap has just brought up there. The click also takes the focus
+   * from a field that is being typed in, which is still wanted.
+   */
+  const noClick = (e: TouchEvent): void => {
+    if (e.cancelable) e.preventDefault();
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  };
   // Capture phase: nothing on the way can swallow the events first.
   canvas.addEventListener('pointerdown', down, true);
+  canvas.addEventListener('touchend', noClick);
   window.addEventListener('pointermove', move, true);
   window.addEventListener('pointerup', up, true);
   window.addEventListener('pointercancel', cancel, true);
   return () => {
     canvas.removeEventListener('pointerdown', down, true);
+    canvas.removeEventListener('touchend', noClick);
     window.removeEventListener('pointermove', move, true);
     window.removeEventListener('pointerup', up, true);
     window.removeEventListener('pointercancel', cancel, true);

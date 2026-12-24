@@ -62,7 +62,7 @@ describe('the choice of enemy weapons', () => {
     const before = store.scenario.value;
     expect(await store.generateAttack('hard')).toBe(false);
     expect(store.scenario.value).toBe(before);
-    expect(store.notice.value?.text).toContain('No room for more than 200 launchers');
+    expect(store.notice.value?.text).toContain('No room for more than 200 Red launchers');
   });
 
   it('is told when nothing of it can reach', async () => {

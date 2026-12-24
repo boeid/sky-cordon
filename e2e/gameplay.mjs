@@ -396,6 +396,8 @@ async function inspectors() {
   await tapButton('Hide');
 
   const launcher = await state((s) => s.scenario.value.launchers.find((l) => l.kind === 'rocket') ?? s.scenario.value.launchers[0]);
+  // The battery's page closed: on a small phone the launcher can lie under it.
+  await state((s) => s.select(null));
   await state((s) => s.fitScenario());
   await settle();
   await tapPlace(launcher.pos, 'the launcher');
@@ -875,8 +877,10 @@ async function launchersOfABattery() {
   );
   await tapPlace(planned[0], 'a launcher of the battery');
   check('a tap on a launcher selects its battery', await state((s, d) => s.selection.value?.type === 'defence' && s.selection.value.id === d, id));
-  const facts = await panel().innerText();
-  check('its panel says how many launchers and missiles it has', /Launchers\s+4\b/.test(facts) && /Missiles\s+16 \(4 on each\)/.test(facts));
+  const first = await panel().locator('.sc-body > :first-child').innerText();
+  const facts = await panel().locator('.sc-facts').innerText();
+  check('its panel says first, and once, how many launchers and missiles it has', first === '4 launchers, 4 missiles on each' && !/Launchers|Missiles/.test(facts), `${first} | ${facts.replace(/\s+/g, ' ')}`);
+  check('and the buttons that point its fan are in view under that', await inView('.sc-radar-fan .sc-row'));
   await shot('45-launchers-plan');
 
   await tapButton('RUN');
@@ -1403,12 +1407,12 @@ async function fansClear(what) {
   check(`${what}: the fan buttons cover nothing`, over.length === 0, over.join(', '));
 }
 
-/** The panel's switch is there without scrolling. */
-const switchInView = () =>
-  page.evaluate(() => {
+/** This part of the panel is there without scrolling. */
+const inView = (selector) =>
+  page.evaluate((q) => {
     const body = document.querySelector('.sc-inspector .sc-body');
-    return body.scrollTop === 0 && document.querySelector('.sc-radar-fan .sc-seg').getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom;
-  });
+    return body.scrollTop === 0 && document.querySelector(q).getBoundingClientRect().bottom <= body.getBoundingClientRect().bottom;
+  }, selector);
 
 async function fan() {
   await freshGame();
@@ -1439,7 +1443,7 @@ async function fan() {
   await shot('19-long-range-fan');
 
   check('its panel shows sector and facing of fan 1', (await chosenInPanel()) === 'Fan 1' && JSON.stringify(await radar()) === JSON.stringify({ Sector: '120\u00b0', Facing: degrees(long.facingDeg) }), JSON.stringify(await radar()));
-  check('and says when the chosen fan is on, and how long a change takes', (await fanLine()) === 'On when the run starts. In a run, changing takes 10 s.', await fanLine());
+  check('and says when the chosen fan is on, and how long a change takes', (await fanLine()) === 'On at the start. Changing takes 10 s.', await fanLine());
   check(
     'its panel says it can hit ballistic missiles only',
     JSON.stringify(await pairs('Can hit')) === JSON.stringify({ Ballistic: '95%', Cruise: 'no', Drone: 'no', Rocket: 'no' }),
@@ -1609,7 +1613,7 @@ async function fanRun(long, high) {
   check('no pointer while the fan changes', (await wedges(long)).length === 0);
   await shot('32-run-changing');
   await state((s, id) => s.select({ type: 'defence', id }), long.id);
-  check('the panel counts down too, at its top', (await fanLineSays('Switching: 7 s. Fan 2 is coming.')) && (await chosenInPanel()) === 'Fan 2' && (await switchInView()), await fanLine());
+  check('the panel counts down too, at its top', (await fanLineSays('Switching: 7 s. Fan 2 is coming.')) && (await chosenInPanel()) === 'Fan 2' && (await inView('.sc-radar-fan .sc-seg')), await fanLine());
   await state((s) => s.advance(1));
   check('and goes on counting while it is open', await fanLineSays('Switching: 6 s. Fan 2 is coming.'), await fanLine());
   check("with the battery's own panel open the buttons make room", (await page.locator('.sc-fans').count()) === 0);
@@ -1671,6 +1675,7 @@ async function fanRun(long, high) {
   await fansClear('with the timeline open and a panel tucked away');
   await shot('36-run-timeline');
   await tapButton('Timeline');
+  await smallButton().tap();
   await state((s) => s.select(null));
   await tapButton('END');
   check('the run leaves the plan as it was', (await defenceNow(long.id)).fan !== 2 && (await defenceNow(high.id)).fan !== 2);
@@ -2041,6 +2046,17 @@ const pageFits = () =>
     return body.scrollTop === 0 && inside && whole;
   });
 
+/** The page of the saved plans says that the plan is kept, and speaks of using one again only when there is one. */
+async function savesPageSays() {
+  const text = await page.locator('.sc-sheet .sc-body').innerText();
+  const any = await state((s) => s.savedNames.value.length > 0);
+  check(
+    `"Your plans" with ${any ? 'saved plans' : 'none saved'} says first that the plan is kept by itself`,
+    text.startsWith('The plan on the map is kept by itself. Save keeps a copy of it.') && text.includes('To use a defence again') === any && !text.includes('Nothing saved'),
+    text.replace(/\s+/g, ' '),
+  );
+}
+
 async function plans() {
   await state((s) => {
     s.endRun();
@@ -2102,6 +2118,7 @@ async function plans() {
   await settle();
 
   await tapButton('Save the plan');
+  await savesPageSays();
   const field = page.getByLabel('Name to save as');
   const name = await field.inputValue();
   const typing = await page.evaluate(() => document.activeElement?.tagName === 'INPUT');
@@ -2109,8 +2126,9 @@ async function plans() {
   await tapButton('Save');
   check('two taps save the plan', await state((s, n) => s.savedNames.value.includes(n), name));
   const entry = () => page.locator('.sc-list li', { hasText: name });
-  const line = (await entry().locator('small').innerText()).trim();
-  check('the list says what is in it', line === '2 sites, 1 defence, 1 launcher', line);
+  const line = (await entry().locator('small').innerText()).replace(/\u00a0/g, ' ').trim();
+  check('the list says what is in it', line === '2 sites, 1 defence, 1 Red launcher', line);
+  await savesPageSays();
   const beside = await page.evaluate(() => {
     const toast = document.querySelector('.sc-toast')?.getBoundingClientRect();
     return !toast || toast.left >= document.querySelector('.sc-sheet').getBoundingClientRect().right;
@@ -2169,7 +2187,7 @@ async function plans() {
   await field.blur();
   await tapButton('Save');
   const asks = (await button('Replace?').count()) === 1;
-  const untouched = (await entry().locator('small').innerText()).trim() === line;
+  const untouched = (await entry().locator('small').innerText()).replace(/\u00a0/g, ' ').trim() === line;
   check('the name of another plan is asked about first', asks && untouched && before === (await state((s) => JSON.stringify(s.savedCounts('Previous plan')) + s.savedNames.value.join())));
   await shot('47-plans-replace');
   await tapButton('Close the menu');
@@ -2182,6 +2200,230 @@ async function plans() {
   await weapons().getByRole('button', { name: 'All', exact: true }).tap();
   check('"All" turns every kind on again', (await weaponsOn()).join() === 'All' && (await state((s) => s.settings.value.enemy.length === 4)));
   await tapButton('Close the menu');
+}
+
+// ---------------------------------------------------------------- panels made small
+
+/** The button that a page made small leaves. */
+const smallButton = () => page.locator('.sc-open-inspector');
+/** What each side panel is: open, only its button, or not there. */
+const panelsNow = () =>
+  page.evaluate(() => {
+    const look = (open, small) => (document.querySelector(open) ? 'open' : document.querySelector(small) ? 'small' : null);
+    return { page: look('.sc-inspector', '.sc-open-inspector'), units: look('.sc-palette', '.sc-open-palette') };
+  });
+async function panelsAre(what, wanted) {
+  await frames(2);
+  const now = await panelsNow();
+  const selection = await state((s) => JSON.stringify(s.selection.value));
+  check(what, Object.keys(wanted).every((key) => now[key] === wanted[key]), `${JSON.stringify(now)}, selected ${selection}`);
+}
+/** Something is selected, and of its page there is only the small button. */
+async function staysSmall(what) {
+  await panelsAre(`made small, it stays small: ${what}`, { page: 'small' });
+}
+
+/** The small button has the name and the arrow, is finger-sized and lies over nothing. */
+async function smallClear(what) {
+  await frames(2);
+  const found = await page.evaluate(() => {
+    const boxes = (q) => [...document.querySelectorAll(q)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+    const meet = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+    const others = ['.sc-strip', '.sc-counts', '.sc-feed li', '.sc-timeline', '.sc-fans', '.sc-toast', '.sc-skipping', '.sc-topbar button', '.sc-banner', '.sc-palette', '.sc-open-palette'];
+    const button = document.querySelector('.sc-open-inspector');
+    const [box] = boxes('.sc-open-inspector');
+    if (!box) return { over: ['nothing: it is not there'] };
+    return {
+      over: others.filter((q) => boxes(q).some((b) => meet(box, b))),
+      size: `${box.width.toFixed()}x${box.height.toFixed()}`,
+      big: box.width >= 44 && box.height >= 44 && box.right <= innerWidth && box.left >= 0,
+      name: button.querySelector('span').textContent,
+      arrow: button.querySelector('svg') !== null,
+      label: button.getAttribute('aria-label'),
+    };
+  });
+  check(
+    `${what}: the small button says the name, has its arrow, is at least 44 px and covers nothing`,
+    found.over.length === 0 && found.big && found.arrow && found.name.length > 0 && found.label === `Show the panel for ${found.name}`,
+    JSON.stringify(found),
+  );
+}
+
+/** A tap on a unit on the map, from above: in the middle of the screen, or `at` another place on it. */
+async function tapUnit(unit, what, at = null) {
+  await state((s) => s.setCameraMode('free'));
+  const above = (pos) => look({ north: 0, east: 0, height: 9000, pitch: -90 }, pos);
+  await above(unit.pos);
+  // Straight down, the ground across the middle from there has to come to the middle.
+  if (at) await above(await groundAt({ x: Number(options.width) - at.x, y: Number(options.height) - at.y }));
+  await tapPlace(unit.pos, what);
+  await until(`${what} to be selected`, (s, id) => s.selection.value?.id === id, unit.id, 5000);
+}
+
+const groundAt = (at) =>
+  page.evaluate((spot) => {
+    const { scene, camera } = window.__sky.viewer;
+    const { longitude, latitude } = scene.globe.ellipsoid.cartesianToCartographic(camera.pickEllipsoid(spot));
+    return { lon: (longitude * 180) / Math.PI, lat: (latitude * 180) / Math.PI };
+  }, at);
+
+/** What the player makes small stays small, through everything, until the player opens it. */
+async function panelsStay() {
+  await freshGame('hard');
+  // As long as a name can be, for the small button to make room.
+  await state((s) => {
+    s.setCatalogName('defence', 'longRange', 'W'.repeat(40));
+    s.select(null);
+  });
+  await settle();
+  await panelsAre('at first the units are open', { page: null, units: 'open' });
+  await tapButton('RUN');
+  await until('the run', (s) => s.phase.value === 'run');
+  await tapButton('Pause');
+  await skipUntil('a few threats', (s) => s.sim.value.threats.length >= 6);
+  await frames(2);
+
+  // As the player did it: follow a missile, and make the page small.
+  const chips = page.locator('.sc-chip');
+  await chips.first().tap();
+  await panelsAre('a missile has its page', { page: 'open' });
+  await tapButton('Follow');
+  await tapButton('Hide this panel');
+  await staysSmall('at once');
+  await tapButton('4x');
+  await sleep(2000);
+  await tapButton('Pause');
+  await staysSmall('a while later');
+  await smallClear('in a run');
+  await shot('50-small-follow');
+  await chips.nth(2).tap();
+  await staysSmall('the next missile from the row');
+  await skipUntil('an interceptor', (s) => s.sim.value.interceptors.length >= 2, { step: 0.5 });
+  await frames(2);
+  await page.locator('.sc-card').first().tap();
+  await staysSmall('an interceptor from the blue row');
+  await chips.first().tap();
+  const followed = await state((s) => s.selection.value.id);
+  await skipUntil('the followed missile to be gone', (s) => !s.sim.value.threats.some((t) => t.id === s.selection.value.id), { step: 0.5 });
+  await sleep(300);
+  await staysSmall('the followed missile gone');
+  await chips.first().tap();
+  check('the next one is another', (await state((s) => s.selection.value.id)) !== followed);
+  await staysSmall('the missile after it');
+
+  const units = await state((s) => ({ battery: s.scenario.value.defences.find((d) => d.kind === 'longRange'), site: s.scenario.value.sites[0] }));
+  await tapUnit(units.battery, 'a battery on the map');
+  await staysSmall('a battery on the map');
+  await state((s, id) => s.select({ type: 'site', id }), units.site.id);
+  await staysSmall('a site');
+  await tapButton('Back 10 seconds');
+  await staysSmall('going back in time');
+  await tapButton('Timeline');
+  await staysSmall('with the timeline open');
+  await smallClear('with the timeline');
+  await tapButton('Timeline');
+  await staysSmall('the timeline closed again');
+  await tapButton('Menu');
+  await tapButton('Close the menu');
+  await staysSmall('the menu opened and closed');
+  await tapButton('Menu');
+  await tapButton('Unit editor');
+  await tapButton('Close');
+  await staysSmall('the unit editor opened and closed');
+  // With the longest name, and the word on skipping beside it.
+  await state((s, id) => {
+    s.select({ type: 'defence', id });
+    s.skipping.value = true;
+    s.notify('Press back again to leave');
+  }, units.battery.id);
+  await smallClear('with the word on skipping and a notice');
+  await state((s) => (s.skipping.value = false));
+
+  await runToEnd();
+  const dialog = page.getByRole('dialog', { name: 'Report' });
+  await dialog.waitFor();
+  await tapButton('View map');
+  await tapButton('Menu');
+  await tapButton('Close the menu');
+  await button(/^Camera:/).tap();
+  await frames(2);
+  check('the report put away stays away', (await dialog.count()) === 0 && (await button('Show report').count()) === 1);
+  await tapButton('Show report');
+  await tapButton('Run again');
+  await until('the next run', (s) => s.phase.value === 'run' && s.sim.value !== null);
+  await tapButton('Pause');
+  await skipUntil('a threat', (s) => s.sim.value.threats.length >= 1);
+  await frames(2);
+  await chips.first().tap();
+  await staysSmall('a missile of the next run');
+  await tapButton('END');
+
+  // Planning: the unit panel is left as it is.
+  await state((s) => s.select(null));
+  await tapUnit(units.battery, 'the battery while planning');
+  await panelsAre('made small, a selection while planning leaves the units open', { page: 'small', units: 'open' });
+  await smallClear('while planning');
+  await shot('51-small-planning');
+  const spotOf = async (it) => it.boundingBox().then((b) => ({ x: b.x + b.width / 2, y: b.y + b.height / 2 }));
+  const underButton = await spotOf(smallButton());
+  await state((s) => s.select(null));
+  await tapUnit(units.battery, 'the battery where its button comes up', underButton);
+  await staysSmall('a unit tapped where the small button comes up');
+  await state((s) => s.select(null));
+  await tapTab('Blue');
+  await tapButton(/^Medium-range/);
+  const spot = await landNear({ x: Number(options.width) * 0.6, y: Number(options.height) * 0.7 });
+  await tapAt(spot, 'a place for a battery');
+  await backCloses('the tool after placing', { tool: 'none' });
+  await staysSmall('a unit just placed');
+  const placed = await state((s) => s.selection.value.id);
+  await state((s, [id, pos]) => s.moveUnit(id, { lon: pos.lon + 0.02, lat: pos.lat }), [placed, units.battery.pos]);
+  await staysSmall('a unit just moved');
+
+  // Closed and started again.
+  await reload();
+  await settle();
+  check('the first steps do not come back', (await page.getByRole('dialog', { name: 'First steps' }).count()) === 0);
+  await tapUnit(units.battery, 'the battery after a restart');
+  await staysSmall('after the app was started again');
+  await shot('52-small-after-restart');
+
+  // Only a tap on the small button opens it, and then it is open for every selection.
+  await smallButton().tap();
+  await panelsAre('a tap on the small button opens it', { page: 'open', units: 'small' });
+  await state((s, id) => s.select({ type: 'site', id }), units.site.id);
+  await panelsAre('then the next selection has its page open', { page: 'open' });
+  await reload();
+  await settle();
+  await tapUnit(units.battery, 'the battery after another restart');
+  await panelsAre('and so it is after a restart', { page: 'open' });
+  const underClose = await spotOf(button('Close'));
+  await state((s) => s.select(null));
+  await tapUnit(units.battery, 'the battery where the page comes up', underClose);
+  await panelsAre('the tap that brings the page up presses nothing on it', { page: 'open' });
+
+  // "Units" only puts it aside, to make room.
+  await tapButton('Units');
+  await panelsAre('"Units" puts the page aside', { page: 'small', units: 'open' });
+  await state((s, id) => s.select({ type: 'site', id }), units.site.id);
+  await panelsAre('and the next selection has its page again', { page: 'open' });
+
+  // The unit panel stays small too.
+  await state((s) => s.select(null));
+  await tapButton('Hide the unit panel');
+  await panelsAre('the units made small', { page: null, units: 'small' });
+  await state((s, id) => s.select({ type: 'site', id }), units.site.id);
+  await tapButton('Close');
+  await tapButton('RUN');
+  await until('the run', (s) => s.phase.value === 'run');
+  await tapButton('END');
+  await panelsAre('they stay small through a selection and a run', { units: 'small' });
+  await reload();
+  await settle();
+  await panelsAre('and after a restart', { units: 'small' });
+  await tapButton('Units');
+  await panelsAre('until "Units" is tapped', { units: 'open' });
+  await state((s) => s.resetCatalog());
 }
 
 // ---------------------------------------------------------------- the sharp map
@@ -2496,6 +2738,7 @@ const PARTS = {
   fast: fastForward,
   rest: resting,
   plans,
+  panels: panelsStay,
   sharp: async () => {
     await sharpMap(false);
     if (options['sharp-map'] || options.online) await sharpMap(true);

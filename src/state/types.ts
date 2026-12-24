@@ -94,6 +94,14 @@ export interface Settings {
   onlineImagery: boolean;
   /** The kinds of weapon that generated attacks use. Never empty. */
   enemy: readonly ThreatKind[];
+  /**
+   * The page about the selection, and the units to place: open, or made small by the player.
+   * Only the player's own taps on a panel change them.
+   */
+  inspectorOpen: boolean;
+  paletteOpen: boolean;
+  /** The first steps were read or skipped. */
+  coachDone: boolean;
 }
 
 export interface PlanCounts {

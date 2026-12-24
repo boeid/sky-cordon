@@ -64,6 +64,22 @@ describe('settings', () => {
     expect(harness({ storage }).store.settings.value.ranges).toBe('all');
   });
 
+  it('keep the panels as the player left them, open in settings stored before', () => {
+    const storage = new MemoryStorage();
+    storage.map.set(STORAGE_KEYS.settings, '{"quality":"low"}');
+    const { store } = harness({ storage });
+    expect(store.settings.value).toMatchObject({ inspectorOpen: true, paletteOpen: true, coachDone: false });
+    store.updateSettings({ inspectorOpen: false, coachDone: true });
+    store.updateSettings({ paletteOpen: false });
+    expect(harness({ storage }).store.settings.value).toMatchObject({
+      inspectorOpen: false,
+      paletteOpen: false,
+      coachDone: true,
+    });
+    storage.map.set(STORAGE_KEYS.settings, '{"inspectorOpen":"no","paletteOpen":0,"coachDone":1}');
+    expect(harness({ storage }).store.settings.value).toEqual(DEFAULT_SETTINGS);
+  });
+
   it('use sharp online imagery unless the player says not', () => {
     const storage = new MemoryStorage();
     expect(harness({ storage }).store.settings.value.onlineImagery).toBe(true);
@@ -77,6 +93,9 @@ describe('settings', () => {
       ranges: 'all',
       onlineImagery: true,
       enemy: ['ballistic', 'cruise', 'drone', 'rocket'],
+      inspectorOpen: true,
+      paletteOpen: true,
+      coachDone: false,
     });
     store.updateSettings({ onlineImagery: false });
     expect(harness({ storage }).store.settings.value.onlineImagery).toBe(false);

@@ -615,13 +615,11 @@
   left: var(--left);
 }
 
+/* The info page made small: its name, edged in its side's colour like the page. */
 .sc-btn.sc-open-inspector {
   right: var(--right);
   max-width: 220px;
-}
-
-.sc-phase-run .sc-btn.sc-open-palette {
-  display: none;
+  border-color: var(--accent);
 }
 
 .sc-head {
@@ -797,6 +795,12 @@
 .sc-radar-fan .sc-row > .sc-btn {
   padding: 0 4px;
   white-space: nowrap;
+}
+
+/* A battery's missiles, at the top of its page: close, so that a fan's buttons stay in view on a small phone. */
+.sc-app .sc-load {
+  margin: -3px 0;
+  padding: 0 2px;
 }
 
 .sc-app .sc-fan-status {
@@ -1223,6 +1227,11 @@
 .sc-fans-beside ~ .sc-skip-area,
 .sc-fans-beside ~ .sc-toast-area {
   --taken: calc(var(--inspector) + 130px);
+}
+
+/* The word on skipping stands as high as the info page's small button, which is this wide at most. */
+.sc-open-inspector ~ .sc-skip-area {
+  --taken: 226px;
 }
 
 .sc-btn.sc-card {

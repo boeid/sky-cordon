@@ -20,6 +20,9 @@ export function HelpText() {
         and defences, so you can use them again.
       </p>
       <p>
+        <b>Panels.</b> A panel you make small with its arrow stays small until you tap its button.
+      </p>
+      <p>
         <b>Radar fans.</b> The long-range and high-altitude batteries have two radar fans and use one at a time. A
         battery fires only into the fan that is on, and the fans never turn by themselves. While planning, tap the
         battery, choose "Fan 1" or "Fan 2" and point it with "Face..." or the turn buttons; the chosen one is on when

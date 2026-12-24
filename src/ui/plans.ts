@@ -22,8 +22,9 @@ export function replacesOther(typed: string, current: string, saved: readonly st
   return saved.includes(name) && (name !== current || NOT_OWN.includes(current));
 }
 
-const counted = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
+/** The space does not break, so that the line under a plan breaks only between the counts. */
+const counted = (n: number, one: string): string => `${n}\u00a0${one}${n === 1 ? '' : 's'}`;
 
 export function planLine({ sites, defences, launchers }: PlanCounts): string {
-  return `${counted(sites, 'site')}, ${counted(defences, 'defence')}, ${counted(launchers, 'launcher')}`;
+  return `${counted(sites, 'site')}, ${counted(defences, 'defence')}, ${counted(launchers, 'Red\u00a0launcher')}`;
 }

@@ -32,6 +32,9 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   ranges: 'selected',
   onlineImagery: true,
   enemy: Object.freeze([...ENEMY_KINDS]),
+  inspectorOpen: true,
+  paletteOpen: true,
+  coachDone: false,
 });
 
 type Plain = Record<string, unknown>;
@@ -73,7 +76,7 @@ export function bounded(value: unknown, min: number, max: number, fallback: numb
 
 export function sanitizeSettings(raw: unknown): Settings {
   const from = isPlain(raw) ? raw : {};
-  const { quality, sound, labels, ranges, onlineImagery, enemy } = from;
+  const { quality, sound, labels, ranges, onlineImagery, enemy, inspectorOpen, paletteOpen, coachDone } = from;
   return {
     quality: quality === 'low' || quality === 'medium' || quality === 'high' ? quality : DEFAULT_SETTINGS.quality,
     sound: typeof sound === 'boolean' ? sound : DEFAULT_SETTINGS.sound,
@@ -81,6 +84,9 @@ export function sanitizeSettings(raw: unknown): Settings {
     ranges: ranges === 'selected' || ranges === 'all' ? ranges : DEFAULT_SETTINGS.ranges,
     onlineImagery: typeof onlineImagery === 'boolean' ? onlineImagery : DEFAULT_SETTINGS.onlineImagery,
     enemy: enemyKinds(enemy),
+    inspectorOpen: typeof inspectorOpen === 'boolean' ? inspectorOpen : DEFAULT_SETTINGS.inspectorOpen,
+    paletteOpen: typeof paletteOpen === 'boolean' ? paletteOpen : DEFAULT_SETTINGS.paletteOpen,
+    coachDone: typeof coachDone === 'boolean' ? coachDone : DEFAULT_SETTINGS.coachDone,
   };
 }
 

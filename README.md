@@ -38,6 +38,8 @@ or, for the version that ships: `npm run build`, then `npm run preview` (http://
 - **By hand:** pick a unit on the left and tap the map (it stays armed until *Done*). Tap a unit to
   see, move or delete it. A Red launcher needs at least one strike: *Add strike*, then tap a Blue
   site or unit.
+- **Panels:** a panel made small with its arrow stays small, also at the next start, until you tap
+  its button (its name, or *Units*).
 - **Coverage:** select a Blue unit and choose a height to see where the terrain hides a target
   flying that high.
 - **What a unit can do:** the palette and the unit's panel say it, from its current numbers. The
@@ -130,7 +132,8 @@ Its parts are `editing`, `game` (one game from quick start to report, then the
 launchers of a battery), `numbers` (speeds, palette),
 `fan` (the two radar fans: pointing, saving, changing in a run, going back),
 `rewind`, `fast` (240x, skipping), `rest` (how often the globe is drawn when nothing happens),
-`plans` (the plan kept and saved, the choice of enemy weapons) and `sharp` (the streamed map). The sharp map is off or its host blocked, so the result does not depend on
+`plans` (the plan kept and saved, the choice of enemy weapons), `panels` (what the player makes small
+stays small) and `sharp` (the streamed map). The sharp map is off or its host blocked, so the result does not depend on
 that service; `--sharp-map` also tries the real one, at the pixel density of a phone, and measures that
 the map is sharp. `--online` plays every part with the sharp map on, for pictures to judge the game by.
 
