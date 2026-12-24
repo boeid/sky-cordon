@@ -1,13 +1,14 @@
-import { toVec } from './geo';
+import { normalize, scale, sub, toVec } from './geo';
 import { findTarget, orderProblem, waypointsFor } from './orders';
 import { mulberry32 } from './rng';
 import { STEPS_PER_SECOND } from './rules';
 import { makeFan, sectorOf } from './sector';
 import type { Fan } from './sector';
+import { standPlaces } from './stands';
 import { onSurface } from './terrain';
 import type { HeightField } from './terrain';
-import type { Catalog, FanNumber, Scenario, StrikeOrder, ThreatKind, ThreatTally } from './types';
-import type { Defence, Launcher, OrderRun, Site, Tally, World } from './world';
+import type { Catalog, FanNumber, GeoPos, LonLat, MissileSpec, Scenario, StrikeOrder, ThreatKind, ThreatTally, Vec3 } from './types';
+import type { Defence, Launcher, OrderRun, Site, Stand, Tally, World } from './world';
 
 function makeSites(scenario: Scenario, terrain: HeightField, catalog: Catalog): Site[] {
   return scenario.sites.map((s) => {
@@ -18,6 +19,29 @@ function makeSites(scenario: Scenario, terrain: HeightField, catalog: Catalog): 
   });
 }
 
+/** Seconds from now until a step. */
+const secondsTo = (step: number, clock: () => number): number => Math.max(0, step - clock()) / STEPS_PER_SECOND;
+
+/** The launchers of a battery at `pos`, whose radar is at `mast`. */
+function makeStands(weapon: MissileSpec, pos: GeoPos, mast: Vec3, mastM: number, terrain: HeightField, clock: () => number): Stand[] {
+  const isLand = (p: LonLat): boolean => terrain.heightAt(p.lon, p.lat) > 0;
+  return standPlaces(pos, weapon.launchers, isLand).map((place, i) => {
+    const own = place.lon === pos.lon && place.lat === pos.lat;
+    const at = own ? pos : onSurface(terrain, place);
+    return {
+      number: i + 1,
+      pos: at,
+      // At the battery itself: under its mast, to the last bit as when batteries had no launchers of their own.
+      vec: own ? sub(mast, scale(normalize(mast), mastM)) : toVec(at.lon, at.lat, at.h),
+      ammo: weapon.ammo,
+      readyStep: 0,
+      get reload(): number {
+        return secondsTo(this.readyStep, clock);
+      },
+    };
+  });
+}
+
 function makeDefences(scenario: Scenario, world: Pick<World, 'catalog' | 'terrain'>, clock: () => number): Defence[] {
   return scenario.defences.map((d) => {
     const spec = world.catalog.defences[d.kind];
@@ -25,6 +49,9 @@ function makeDefences(scenario: Scenario, world: Pick<World, 'catalog' | 'terrai
     const fanAt = (fan: FanNumber): Fan | null => makeFan(pos, sectorOf(spec, d, fan));
     const first = fanAt(1);
     const second = fanAt(2);
+    const mast = toVec(pos.lon, pos.lat, pos.h + spec.mastM);
+    const weapon = spec.weapon;
+    const stands = weapon?.type === 'missile' ? makeStands(weapon, pos, mast, spec.mastM, world.terrain, clock) : [];
     return {
       id: d.id,
       kind: d.kind,
@@ -32,19 +59,20 @@ function makeDefences(scenario: Scenario, world: Pick<World, 'catalog' | 'terrai
       hp: spec.hp,
       alive: true,
       mode: d.mode,
-      ammo: spec.weapon?.ammo ?? 0,
+      stands,
+      ammo: (weapon?.ammo ?? 0) * Math.max(1, stands.length),
       busyChannels: 0,
       readyStep: 0,
       get reload(): number {
-        return Math.max(0, this.readyStep - clock()) / STEPS_PER_SECOND;
+        return secondsTo(this.readyStep, clock);
       },
       fan: first ? (d.fan ?? 1) : null,
       get switching(): number {
-        return Math.max(0, this.fanReadyStep - clock()) / STEPS_PER_SECOND;
+        return secondsTo(this.fanReadyStep, clock);
       },
       switchS: spec.fanSwitchS,
       spec,
-      mast: toVec(pos.lon, pos.lat, pos.h + spec.mastM),
+      mast,
       fans: first && second ? [first, second] : null,
       fanReadyStep: 0,
       lastSwitch: null,

@@ -19,6 +19,7 @@ import { PlanOverlays } from './overlays';
 import { hitRadius, pickNearest } from './pick';
 import type { PickCandidate } from './pick';
 import { fanKey, ringSpecs } from './rings';
+import { StandsLayer } from './stands';
 import { UnitsLayer } from './units';
 
 /** Destroyed sites and defences of the run. */
@@ -38,6 +39,7 @@ export function attachGameScene(viewer: Viewer, store: Store): () => void {
   // The order of creation is the order of drawing.
   const overlays = new PlanOverlays(kit);
   const effects = new EffectsLayer(kit);
+  const stands = new StandsLayer(kit, (id) => units.nameBox(id));
   const units = new UnitsLayer(kit);
   const flying = new FlyingLayer(kit);
   effects.addSprites();
@@ -84,6 +86,7 @@ export function attachGameScene(viewer: Viewer, store: Store): () => void {
     const selectedId = selection && !isFlying(selection) ? String(selection.id) : null;
     const defences = store.sim.peek()?.defences ?? null;
     units.sync({ scenario, catalog, selection, labels: settings.labels, dead, fans: defences });
+    stands.sync(scenario, catalog, defences);
     // A coverage shape is only readable without the rings of everything else.
     const ranges = store.coverage.peek() ? 'selected' : settings.ranges;
     // During a run the player has to see where every fan unit looks, asked about or not.
@@ -122,11 +125,13 @@ export function attachGameScene(viewer: Viewer, store: Store): () => void {
     camera.update(now);
     units.hideUnit(camera.viewedUnit);
     units.update(now);
+    stands.hideUnit(camera.viewedUnit);
+    stands.update(now);
     flying.orient();
     effects.update(now);
     overlays.update(now);
     // Bursts run by the wall clock, also while the run is paused, and new shapes are built over some frames.
-    if (effects.running || overlays.building) scene.requestRender();
+    if (effects.running || overlays.building || stands.building) scene.requestRender();
   }
 
   let failed = false;
@@ -141,7 +146,7 @@ export function attachGameScene(viewer: Viewer, store: Store): () => void {
   });
 
   function* candidates(filter: (hit: Hit) => boolean): Generator<PickCandidate<Hit>> {
-    for (const source of [units.candidates(), flying.candidates()]) {
+    for (const source of [units.candidates(), stands.candidates(), flying.candidates()]) {
       for (const c of source) if (filter(c.item)) yield c;
     }
   }
@@ -192,6 +197,7 @@ export function attachGameScene(viewer: Viewer, store: Store): () => void {
     overlays.destroy();
     effects.destroy();
     units.destroy();
+    stands.destroy();
     flying.destroy();
   };
 }

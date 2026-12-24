@@ -29,6 +29,7 @@ import type { UnitGroupName } from './names';
 import type { PickCandidate } from './pick';
 import { pointerDeg } from './rings';
 import type { FanNow } from './rings';
+import type { NameBox } from './standPlaces';
 
 interface Unit {
   id: string;
@@ -46,6 +47,8 @@ interface Unit {
 }
 
 const DECLUTTER_MS = 150;
+/** About how wide a name is written, CSS px. */
+const nameWidth = (text: string): number => text.length * 6.6 + 6;
 const PRIORITY: Readonly<Record<UnitGroupName, number>> = { site: 3, defence: 2, launcher: 1 };
 
 export interface UnitState {
@@ -156,6 +159,12 @@ export class UnitsLayer {
       this.lastDeclutter = now;
       this.placeLabels();
     }
+  }
+
+  /** Where the name of a unit is, from the middle of its symbol; null when it is not shown. */
+  nameBox(id: string): NameBox | null {
+    const label = this.units.get(id)?.label;
+    return label?.show ? { top: label.pixelOffset.y, half: nameWidth(label.text) / 2 } : null;
   }
 
   /** Where each unit is on the screen, for taps. */
@@ -276,7 +285,7 @@ export class UnitsLayer {
       boxes.push({
         x: at.x,
         y: at.y + unit.label.pixelOffset.y,
-        width: unit.label.text.length * 6.6 + 6,
+        width: nameWidth(unit.label.text),
         height: 15,
         priority: unit.id === this.selectedId ? 10 : PRIORITY[unit.group],
       });

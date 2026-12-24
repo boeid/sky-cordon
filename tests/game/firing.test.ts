@@ -18,6 +18,7 @@ import {
 import type {
   Catalog,
   DefenceKind,
+  DefenceState,
   FiringState,
   HeightField,
   Scenario,
@@ -186,8 +187,8 @@ describe('why a battery is not firing', () => {
     expect(shotsBy(sim.advance(1), 'd')).toHaveLength(0);
   });
 
-  it('says that it is destroyed, holding its fire or out of interceptors, in that order', () => {
-    const catalog = changed('longRange', { 'weapon.ammo': 1 });
+  it('says that it is destroyed, holding its fire or out of missiles, in that order', () => {
+    const catalog = changed('longRange', { 'weapon.launchers': 1, 'weapon.ammo': 1 });
     const sim = attack([west('longRange')], { count: 2, interval: 30 }, catalog);
     until(sim, 'd', 'firing');
     until(sim, 'd', 'empty');
@@ -208,13 +209,32 @@ describe('why a battery is not firing', () => {
   });
 
   it('counts down the reload', () => {
-    const sim = attack([west('longRange')], { count: 2, interval: 1 });
+    const sim = attack([west('longRange')], { count: 2, interval: 1 }, changed('longRange', { 'weapon.launchers': 1 }));
     const events: SimEvent[] = [];
     const state = until(sim, 'd', 'reloading', events);
     expect(shotsBy(events, 'd')).toHaveLength(1);
     expect(state.seconds).toBe(sim.defences[0]!.reload);
     expect(state.seconds).toBeGreaterThan(4);
     expect(shotsBy(sim.advance(state.seconds - 0.3), 'd')).toHaveLength(0);
+  });
+
+  it('is reloading, or empty, only when all its launchers are', () => {
+    const catalog = changed('longRange', { 'weapon.launchers': 2, 'weapon.ammo': 2 });
+    const sim = attack([west('longRange')], { count: 7, interval: 0.5 }, catalog);
+    const events: SimEvent[] = [];
+    const state = until(sim, 'd', 'reloading', events);
+    // One shot from each; the first to have fired is the first to be ready again.
+    expect(shotsBy(events, 'd')).toHaveLength(2);
+    const { stands } = sim.defences[0]!;
+    expect(stands.every((s) => s.ammo === 1 && s.reload > 0)).toBe(true);
+    expect(state.seconds).toBe(Math.min(...stands.map((s) => s.reload)));
+    expect(stands[0]!.reload).toBeLessThan(stands[1]!.reload);
+    expect(shotsBy(sim.advance(state.seconds + 0.1), 'd')).toHaveLength(1);
+    // The one that is empty now does not count: the time is that of the other.
+    expect(stands[0]!.ammo).toBe(0);
+    expect(sim.firingState('d')).toMatchObject({ is: 'reloading', seconds: stands[1]!.reload });
+    until(sim, 'd', 'empty', events);
+    expect(stands.map((s) => s.ammo)).toEqual([0, 0]);
   });
 
   it('says when every channel is busy, and when there is nothing left to add', () => {
@@ -309,7 +329,9 @@ function oddNumbers(rng: () => number): Catalog {
   const kinds: DefenceKind[] = ['longRange', 'highAltitude', 'mediumRange', 'shortRange', 'gun'];
   for (const kind of kinds) {
     const some = <T>(list: readonly T[]): T => list[Math.floor(rng() * list.length)]!;
-    catalog = changed(kind, { 'weapon.channels': some([1, 2, 3]), 'weapon.reloadS': some([0, 1, 4, 9]), 'weapon.ammo': some([3, 12, 60]) }, catalog);
+    const launchers: Record<string, number> = kind === 'gun' ? {} : { 'weapon.launchers': some([1, 2, 4, 8]) };
+    const values = { ...launchers, 'weapon.channels': some([1, 2, 3, 8]), 'weapon.reloadS': some([0, 1, 4, 9]), 'weapon.ammo': some([1, 3, 12]) };
+    catalog = changed(kind, values, catalog);
   }
   // A sensor shorter than its weapon leaves a threat in reach unseen.
   return rng() < 0.5 ? changed('shortRange', { sensorKm: 6 }, catalog) : catalog;
@@ -353,6 +375,26 @@ function beyond(sim: Simulation, scenario: Scenario, catalog: Catalog, id: strin
   }
 }
 
+/** What the answer says of the launchers, worked out from the launchers themselves. */
+function fitsLaunchers(battery: DefenceState, channels: number, state: FiringState): boolean {
+  const loaded = battery.stands.filter((s) => s.ammo > 0);
+  const next = Math.min(...loaded.map((s) => s.reload));
+  const free = battery.busyChannels < channels;
+  switch (state.is) {
+    case 'empty':
+      return loaded.length === 0;
+    case 'reloading':
+      return next > 0 && state.seconds === next && free;
+    case 'channels':
+      return loaded.length > 0 && !free;
+    case 'firing':
+      // By the next look, within a quarter of a second.
+      return next <= 0.25 + 1e-9 && free;
+    default:
+      return true;
+  }
+}
+
 /** The answers that say the battery cannot shoot at the threat it names. */
 const LIMITS: readonly FiringState['is'][] = ['high', 'low', 'far', 'fan', 'unseen'];
 
@@ -362,6 +404,8 @@ const isShot = (e: SimEvent, id: string): boolean =>
 describe('in random games', () => {
   it('shoots when the answer says it could, and never at what a named limit rules out', () => {
     const answers = new Map<FiringState['is'], number>();
+    /** Those of batteries with several launchers. */
+    const several = new Map<FiringState['is'], number>();
     const promises = { kept: 0, gone: 0, broken: [] as string[] };
     let limits = 0;
     for (let seed = 1; seed <= 14; seed++) {
@@ -419,6 +463,10 @@ describe('in random games', () => {
           const state = sim.firingState(d.id, kept.get(d.id));
           if (!state) continue;
           answers.set(state.is, (answers.get(state.is) ?? 0) + 1);
+          if (d.stands.length > 0 && !fitsLaunchers(d, catalog.defences[d.kind].weapon!.channels, state)) {
+            throw new Error(`${seed}: ${d.id} at step ${step}: ${JSON.stringify([state, d.stands, d.busyChannels])}`);
+          }
+          if (d.stands.length > 1) several.set(state.is, (several.get(state.is) ?? 0) + 1);
           if (!('threatId' in state)) continue;
           kept.set(d.id, state.threatId);
           if (state.is === 'firing') {
@@ -438,5 +486,6 @@ describe('in random games', () => {
     expect(limits).toBeGreaterThan(10_000);
     const all: FiringState['is'][] = ['destroyed', 'holding', 'empty', 'switching', 'noThreat', 'engaging', 'taken', 'high', 'low', 'far', 'fan', 'unseen', 'channels', 'reloading', 'firing'];
     expect(all.filter((is) => !answers.get(is))).toEqual([]);
+    expect(all.filter((is) => !several.get(is))).toEqual([]);
   }, 240_000);
 });

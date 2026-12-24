@@ -22,6 +22,7 @@ const stepOf = (store: Store): number => Math.round(simOf(store).time / STEP);
 
 /** What a player can see of the run, as plain data. */
 function look(sim: Simulation): unknown {
+  const stands = (all: Simulation['defences'][number]['stands']): unknown => all.map((s) => [s.pos, s.ammo, s.reload]);
   const fly = (o: { id: number; pos: unknown; headingDeg: number; pitchDeg: number; speed: number }): unknown =>
     [o.id, o.pos, o.headingDeg, o.pitchDeg, o.speed];
   return {
@@ -31,7 +32,7 @@ function look(sim: Simulation): unknown {
     interceptors: sim.interceptors.map((i) => [fly(i), i.threatId, i.defenceId]),
     debris: sim.debris.map(fly),
     sites: sim.sites.map((s) => [s.id, s.hp, s.alive]),
-    defences: sim.defences.map((d) => [d.id, d.hp, d.alive, d.mode, d.ammo, d.reload, d.busyChannels, d.fan, d.switching]),
+    defences: sim.defences.map((d) => [d.id, d.hp, d.alive, d.mode, d.ammo, d.reload, d.busyChannels, d.fan, d.switching, stands(d.stands)]),
     launchers: sim.launchers.map((l) => [l.id, l.launched, l.remaining]),
     next: sim.nextScheduledLaunch(),
     report: sim.report(),
@@ -88,8 +89,10 @@ describe('seek', () => {
       expect(from).toBeCloseTo(back, 1);
       expect(from).toBeLessThanOrEqual(back + 1e-9);
       const again = toReport(store);
-      // Wreckage still falls under the report, so this play may go a few seconds further than the first.
-      expect(again.filter((e) => e.time <= end)).toEqual(first.filter((e) => from === 0 || e.time > from));
+      // Wreckage still falls under the report, so this play may stop a few seconds later than the first, or sooner.
+      const both = Math.min(end, simOf(store).time);
+      const played = first.filter((e) => (from === 0 || e.time > from) && e.time <= both);
+      expect(again.filter((e) => e.time <= both)).toEqual(played);
       expect(store.report.value).toEqual(report);
       // At the time the first play ended, the state and the events are the same.
       store.seek(end);

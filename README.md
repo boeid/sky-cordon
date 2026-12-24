@@ -38,10 +38,15 @@ or, for the version that ships: `npm run build`, then `npm run preview` (http://
 - **Changing fans in a run:** the buttons on the right, one for each such battery, or the switch in
   its panel. It takes 10 seconds (a number in the unit editor), and meanwhile the battery sees nothing
   and does not fire. On the map a solid fan is being looked through, a dashed one is not.
+- **Launchers:** every missile battery has four launchers on a ring of 1.2 km around its radar, with four
+  missiles on each. Each fires and reloads by itself, so a battery with four targets fires from all four
+  within about a second; no more than eight of its missiles fly at once. The launchers show on the map
+  when you zoom in, and in a run the battery's panel says what is left on each. How many launchers,
+  missiles for each and missiles at once (*Channels*) are numbers in the unit editor.
 - **Working together:** missile batteries share out the threats, so that no two go for the same one
-  (two when you give it priority). The most urgent goes to the battery best placed for it; one that
-  is reloading or has its hands full leaves its threats to any other that can reach them. When one
-  steps in for a battery that has its hands full, the list of events says so.
+  (two when you give it priority). The most urgent goes to the battery best placed for it; one whose
+  launchers all reload, or that has its hands full, leaves its threats to any other that can reach
+  them. When one steps in for a battery that has its hands full, the list of events says so.
 - **Why it is silent:** during a run the panel of a battery or gun says why it is not firing (too
   high, too far, outside the fan that is on, reloading and so on), and a threat's panel gives its
   height.
@@ -76,7 +81,8 @@ or, for the version that ships: `npm run build`, then `npm run preview` (http://
 
 Unit numbers, settings and saved scenarios are kept in the browser's localStorage, or in memory
 when that is not available. The scenario on screen is not saved unless you save it. After an update,
-every unit number and name you never changed takes its new default; what you changed stays. So a
+every unit number and name you never changed takes its new default; what you changed stays. (Up to
+0.4.0 the missiles of a battery were one total; one you had set is spread over its launchers.) So a
 default changed in `src/game/catalog.ts` needs its old value in `src/game/catalogVersions.ts`.
 
 ## URL parameters
@@ -107,7 +113,8 @@ and the globe, checks the result of each step, and writes numbered screenshots t
 `e2e/out/gameplay/`. It fails on any failed check, page error, console error, failed request, or on a
 control that is too small, covered or off screen.
 
-Its parts are `editing`, `game` (one game from quick start to report), `numbers` (speeds, palette),
+Its parts are `editing`, `game` (one game from quick start to report, then the
+launchers of a battery), `numbers` (speeds, palette),
 `fan` (the two radar fans: pointing, saving, changing in a run, going back),
 `rewind`, `fast` (240x, skipping), `rest` (how often the globe is drawn when nothing happens) and
 `sharp` (the streamed map). The sharp map is off or its host blocked, so the result does not depend on
@@ -167,6 +174,9 @@ The same scenario, seed and numbers always play out the same way, unless the pla
   changes something on the globe calls `scene.requestRender()`; forgotten, the change shows up to half a
   second late. The sky and the haze over the ground are left out while they would not show
   (`src/scene/unseenSky.ts`).
+- In the code a battery's launchers are called *stands* (`src/game/stands.ts`), because *launchers* are
+  Red's. None stands in the sea: a run tells that from its own heights, planning from the globe as it
+  is drawn (`src/scene/game/standPlaces.ts`), so on a coast one can move a little when the run starts.
 - A run can go back because the simulation is deterministic: `src/state/timeline.ts` keeps snapshots
   and the player's orders, and plays forward again from the nearest one.
 - The rules use heights from `loadHeightField`, the globe draws its own mesh; the two can differ by

@@ -199,7 +199,8 @@ export class Timeline {
     let at = this.keyframes.length;
     while (at > 0 && this.keyframes[at - 1]!.step >= step) at--;
     if (this.keyframes[at]?.step === step) return;
-    const units = run.sites.length + run.defences.length + run.launchers.length;
+    const stands = run.defences.reduce((sum, d) => sum + d.stands.length, 0);
+    const units = run.sites.length + run.defences.length + run.launchers.length + stands;
     const weight = 1 + flying + Math.ceil(units / 4);
     this.keyframes.splice(at, 0, { step, weight, snapshot: run.snapshot() });
     this.weight += weight;

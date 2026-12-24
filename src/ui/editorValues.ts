@@ -5,7 +5,7 @@ import type { CatalogField, CatalogGroup } from '../game';
 export type Bounds = Pick<CatalogField, 'min' | 'max' | 'step'>;
 
 /** These count things. */
-const WHOLE_KEYS = new Set(['weapon.ammo', 'weapon.channels', 'maxPerOrder', 'cost']);
+const WHOLE_KEYS = new Set(['weapon.launchers', 'weapon.ammo', 'weapon.channels', 'maxPerOrder', 'cost']);
 
 /** Rounds away binary noise such as 0.30000000000000004. */
 const tidy = (value: number): number => Number(value.toFixed(6));

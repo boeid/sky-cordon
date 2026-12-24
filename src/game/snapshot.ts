@@ -4,13 +4,13 @@
  * A saved state holds everything a step can change. What never changes is shared
  * with the run, not copied: terrain, catalogue, specs, targets, routes, and the
  * vectors and positions, which are always replaced and never written into.
- * The battery and sensor objects also stay the same for the whole life of a run
+ * The battery, launcher and sensor objects also stay the same for the whole life of a run
  * (restoring writes their numbers back into them), so references to them stay
  * good as they are.
  */
 import type { Flight } from './flight';
 import type { LauncherState, SiteState } from './types';
-import type { Defence, Fragment, Interceptor, Tally, Threat, World } from './world';
+import type { Defence, Fragment, Interceptor, Stand, Tally, Threat, World } from './world';
 
 /** Everything in the air. */
 interface Flying {
@@ -31,6 +31,8 @@ export interface SavedState extends Flying {
     Defence,
     'hp' | 'alive' | 'mode' | 'ammo' | 'busyChannels' | 'readyStep' | 'fan' | 'fanReadyStep' | 'lastSwitch'
   >[];
+  /** Of each defence, its launchers. */
+  stands: Pick<Stand, 'ammo' | 'readyStep'>[][];
   launchers: Pick<LauncherState, 'launched' | 'remaining'>[];
   orders: { launched: number; done: boolean }[];
   tally: Tally;
@@ -95,6 +97,7 @@ export function saveState(world: World, pending: number): SavedState {
       fanReadyStep: d.fanReadyStep,
       lastSwitch: d.lastSwitch,
     })),
+    stands: world.defences.map((d) => d.stands.map((s) => ({ ammo: s.ammo, readyStep: s.readyStep }))),
     launchers: world.launchers.map((l) => ({ launched: l.launched, remaining: l.remaining })),
     orders: world.orders.map((o) => ({ launched: o.launched, done: o.done })),
     tally: copyTally(world.tally),
@@ -121,6 +124,7 @@ export function restoreState(world: World, saved: SavedState): number {
   world.finished = saved.finished;
   writeBack(world.sites, saved.sites);
   writeBack(world.defences, saved.defences);
+  world.defences.forEach((d, i) => writeBack(d.stands, saved.stands[i] ?? []));
   writeBack(world.launchers, saved.launchers);
   writeBack(world.orders, saved.orders);
   Object.assign(world.tally, copyTally(saved.tally));

@@ -1,7 +1,7 @@
 /** Which icon is which, and a cache so that each is drawn once. No DOM. */
 import type { DefenceKind, SiteKind, ThreatKind } from '../../game';
 
-export type MarkName = 'highlight' | 'facing' | 'reticle' | 'flash' | 'burst' | 'puff' | 'smoke' | 'scorch';
+export type MarkName = 'highlight' | 'facing' | 'stand' | 'standEmpty' | 'reticle' | 'flash' | 'burst' | 'puff' | 'smoke' | 'scorch';
 
 export type IconId =
   | { type: 'unit'; group: 'site'; kind: SiteKind; dead?: boolean }
@@ -29,6 +29,8 @@ export function iconSize(id: IconId): number {
   if (id.mark === 'reticle') return 54;
   // Its wedge lies outside the unit's icon and the selection ring.
   if (id.mark === 'facing') return 60;
+  // A battery's launcher: a detail next to the units.
+  if (id.mark === 'stand' || id.mark === 'standEmpty') return 16;
   return id.mark === 'highlight' ? 46 : 32;
 }
 

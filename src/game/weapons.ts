@@ -4,6 +4,7 @@ import { spawnDebris } from './debris';
 import { launchInterceptor } from './interceptors';
 import { FIRE_EVERY_STEPS, SAME_CHANCE, STEPS_PER_SECOND } from './rules';
 import { looksAt } from './seeing';
+import { nextStand, spendFrom } from './stands';
 import { surfaceAt } from './terrain';
 import type { GunSpec, WeaponBase } from './types';
 import { emit, now } from './world';
@@ -67,9 +68,9 @@ export function moreUrgent(a: Threat, b: Threat): number {
   return a.timeToImpact - b.timeToImpact || a.id - b.id;
 }
 
-function spend(world: World, d: Defence, weapon: WeaponBase): void {
-  d.ammo--;
-  d.readyStep = world.step + Math.round(weapon.reloadS * STEPS_PER_SECOND);
+/** The step at which what fires now can fire again. */
+function reloaded(world: World, weapon: WeaponBase): number {
+  return world.step + Math.round(weapon.reloadS * STEPS_PER_SECOND);
 }
 
 /** The threat a gun picks when it looks. */
@@ -80,7 +81,8 @@ export function gunTarget(world: World, d: Defence, weapon: GunSpec): Threat | u
 function fireGun(world: World, d: Defence, weapon: GunSpec): void {
   const threat = gunTarget(world, d, weapon);
   if (!threat) return;
-  spend(world, d, weapon);
+  d.ammo--;
+  d.readyStep = reloaded(world, weapon);
   world.tally.gun.bursts++;
   const ref = { time: now(world), threatId: threat.id, kind: threat.kind, pos: threat.pos };
   if (world.rng() < weapon.hitChance[threat.kind]) {
@@ -120,7 +122,7 @@ function bestPlaced(world: World, batteries: readonly Defence[], threat: Threat)
   return best;
 }
 
-/** True when a battery can take on nothing more: every channel is in use, or its last interceptor is gone. */
+/** True when a battery can take on nothing more: every channel is in use, or its last missile is gone. */
 function overwhelmed(d: Defence): boolean {
   return d.ammo === 0 || d.busyChannels >= (d.spec.weapon?.channels ?? 0);
 }
@@ -172,10 +174,11 @@ function shareTargets(world: World): void {
   const free = freeOf(world, batteries);
   if (free.length === 0) return;
   giveOut(world, free, (d, threat) => {
-    if (!d.spec.weapon) return;
+    const stand = nextStand(d, world.step);
+    if (!d.spec.weapon || !stand) return;
     const first = threat.assigned === 0 ? bestPlaced(world, batteries, threat) : null;
-    spend(world, d, d.spec.weapon);
-    launchInterceptor(world, d, threat, first && first !== d && overwhelmed(first) ? first : null);
+    spendFrom(d, stand, reloaded(world, d.spec.weapon));
+    launchInterceptor(world, d, stand, threat, first && first !== d && overwhelmed(first) ? first : null);
   });
 }
 

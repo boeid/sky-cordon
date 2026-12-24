@@ -12,23 +12,30 @@ import { DT, HIT_RADIUS_M, MAX_PATH_FACTOR, MAX_TERRAIN_M } from './rules';
 import { surfaceAt } from './terrain';
 import type { GeoPos, SelfDestructReason, Vec3 } from './types';
 import { emit, now } from './world';
-import type { Defence, Interceptor, Threat, World } from './world';
+import type { Defence, Interceptor, Stand, Threat, World } from './world';
 
-/** Starts at the battery, pointing straight up. `helped` is the battery it stands in for, if any. */
-export function launchInterceptor(world: World, battery: Defence, target: Threat, helped: Defence | null = null): void {
+/** Starts at one of the battery's launchers, pointing straight up. `helped` is the battery it stands in for, if any. */
+export function launchInterceptor(
+  world: World,
+  battery: Defence,
+  stand: Stand,
+  target: Threat,
+  helped: Defence | null = null,
+): void {
   const weapon = battery.spec.weapon;
   if (weapon?.type !== 'missile') return;
-  const vec = sub(battery.mast, scale(normalize(battery.mast), battery.spec.mastM));
+  const { vec, pos } = stand;
   const up = normalize(vec);
   const interceptor: Interceptor = {
     id: world.nextId++,
     kind: battery.kind,
     defenceId: battery.id,
+    stand: stand.number,
     threatId: target.id,
     threatKind: target.kind,
     hitChance: weapon.hitChance[target.kind],
     timeToTarget: timeToTarget(vec, weapon.speed, target.vec, target.velocity),
-    pos: battery.pos,
+    pos,
     headingDeg: 0,
     pitchDeg: 90,
     speed: interceptorSpeed(weapon.speed, 0),
@@ -46,7 +53,7 @@ export function launchInterceptor(world: World, battery: Defence, target: Threat
   battery.busyChannels++;
   world.tally.interceptors.fired++;
   emit(world, {
-    type: 'interceptorLaunched', time: now(world), threatId: target.id, kind: target.kind, pos: battery.pos,
+    type: 'interceptorLaunched', time: now(world), threatId: target.id, kind: target.kind, pos,
     interceptorId: interceptor.id, defenceId: battery.id, defenceKind: battery.kind, helps: helped?.id ?? null,
   });
 }

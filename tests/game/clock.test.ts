@@ -36,7 +36,7 @@ function snapshot(sim: Simulation): unknown {
     interceptors: sim.interceptors.map((i) => [fly(i), i.threatId, i.defenceId]),
     debris: sim.debris.map(fly),
     sites: sim.sites.map((s) => [s.id, s.hp, s.alive]),
-    defences: sim.defences.map((d) => [d.id, d.hp, d.alive, d.mode, d.ammo, d.reload, d.busyChannels]),
+    defences: sim.defences.map((d) => [d.id, d.hp, d.alive, d.mode, d.ammo, d.reload, d.busyChannels, d.stands.map((s) => [s.ammo, s.reload])]),
     launchers: sim.launchers.map((l) => [l.id, l.launched, l.remaining]),
     next: sim.nextScheduledLaunch(),
     report: sim.report(),
@@ -165,7 +165,8 @@ describe('bookkeeping', () => {
     expect(r.gun.bursts).toBe(ofType(events, 'gunBurst').length + r.gun.hits);
     for (const d of sim.defences) {
       const shots = ofType(events, 'interceptorLaunched').filter((e) => e.defenceId === d.id).length;
-      if (d.kind !== 'gun' && d.kind !== 'radar') expect(d.ammo).toBe(CATALOG.defences[d.kind].weapon!.ammo - shots);
+      const weapon = CATALOG.defences[d.kind].weapon;
+      if (weapon?.type === 'missile') expect(d.ammo).toBe(weapon.launchers * weapon.ammo - shots);
     }
     if (chance < 1) {
       expect(sawZeroAfterMiss).toBe(true);

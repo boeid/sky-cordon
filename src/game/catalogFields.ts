@@ -72,7 +72,8 @@ const weapon = (burst: boolean): readonly FieldShape[] => [
   heightKm('weapon.minTargetKm', 'Lowest target height'),
   heightKm('weapon.maxTargetKm', 'Highest target height'),
   f('weapon.reloadS', burst ? 'Time per burst' : 'Reload time', 's', 0.1, 3600, 0.1),
-  f('weapon.ammo', burst ? 'Bursts' : 'Interceptors', '', 0, 9999, 1),
+  ...(burst ? [] : [f('weapon.launchers', 'Launchers', '', 1, 8, 1)]),
+  f('weapon.ammo', burst ? 'Bursts' : 'Missiles per launcher', '', 0, 9999, 1),
   f('weapon.channels', 'Channels', '', 1, 32, 1),
   chance('ballistic'),
   chance('cruise'),
@@ -106,7 +107,7 @@ const LOW: readonly FieldShape[] = [
 ];
 
 /** Values that count things are kept whole. */
-const WHOLE = new Set(['weapon.ammo', 'weapon.channels', 'maxPerOrder', 'cost']);
+const WHOLE = new Set(['weapon.launchers', 'weapon.ammo', 'weapon.channels', 'maxPerOrder', 'cost']);
 
 const kindsOf = <K extends string>(table: Readonly<Record<K, unknown>>): K[] => Object.keys(table) as K[];
 

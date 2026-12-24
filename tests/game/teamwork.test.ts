@@ -86,13 +86,16 @@ function crowd(count: number, secondFacing = 90): Scenario {
   return scenario({
     sites: [site('s')],
     defences: [facing('front', 3, 90, 90), facing('back', 20, 270, secondFacing)],
-    launchers: [launcher('l', 'ballistic', at(300, 90), 's', { count, interval: 0 })],
+    // One launcher sends eight at most.
+    launchers: Array.from({ length: Math.ceil(count / 8) }, (_, i) =>
+      launcher(`l${i}`, 'ballistic', at(300 + i, 90), 's', { count: Math.min(8, count - 8 * i), interval: 0 }),
+    ),
   });
 }
 
 describe('a battery that has its hands full', () => {
   it('is helped by another that can reach the rest', () => {
-    const shots = launches(run(crowd(8)).events);
+    const shots = launches(run(crowd(16)).events);
     const helped = shots.filter((e) => e.helps !== null);
     expect(shots.some((e) => e.defenceId === 'front')).toBe(true);
     expect(helped.length).toBeGreaterThan(0);
@@ -105,15 +108,15 @@ describe('a battery that has its hands full', () => {
       for (let seed = 1; seed <= 30; seed++) impacts += ofType(run({ ...s, seed }).events, 'impact').length;
       return impacts;
     };
-    const both = crowd(8);
+    const both = crowd(16);
     const alone = { ...both, defences: both.defences.slice(0, 1) };
     expect(through(both)).toBeLessThan(through(alone) * 0.9);
   }, 60_000);
 
   it('gets no help from one whose fan looks away, or that is told to hold fire', () => {
-    const away = launches(run(crowd(8, 270)).events);
+    const away = launches(run(crowd(16, 270)).events);
     expect(new Set(away.map((e) => e.defenceId))).toEqual(new Set(['front']));
-    const s = crowd(8);
+    const s = crowd(16);
     s.defences[1]!.mode = 'hold';
     expect(new Set(launches(run(s).events).map((e) => e.defenceId))).toEqual(new Set(['front']));
   });
@@ -122,7 +125,7 @@ describe('a battery that has its hands full', () => {
     expect(launches(run(crowd(1)).events).every((e) => e.helps === null)).toBe(true);
     // Reloading is not having its hands full: this one could always take on more in a moment.
     const field = CATALOG_FIELDS.find((f) => f.kind === 'longRange' && f.key === 'weapon.channels')!;
-    const shots = launches(run(crowd(8), withCatalogValue(DEFAULT_CATALOG, field, 50)).events);
+    const shots = launches(run(crowd(16), withCatalogValue(DEFAULT_CATALOG, field, 50)).events);
     expect(new Set(shots.map((e) => e.defenceId)).size).toBe(2);
     expect(shots.every((e) => e.helps === null)).toBe(true);
   });

@@ -7,10 +7,10 @@ import { toKmh } from './catalogFields';
 import type { Catalog } from './types';
 
 /**
- * The version of this release's defaults (0.1.0 was 1, 0.2.0 was 2, 0.3.0 was 3). Once it has
- * shipped, a default changes only together with a higher version and a new table below.
+ * The version of this release's defaults (0.1.0 was 1, 0.2.0 was 2, 0.3.0 was 3, 0.4.0 was 4). Once
+ * it has shipped, a default changes only together with a higher version and a new table below.
  */
-export const CATALOG_VERSION = 4;
+export const CATALOG_VERSION = 5;
 /** The field at the top of every catalogue that is written. */
 export const VERSION_KEY = 'defaultsVersion';
 /** Copied text also says which unit its speeds are in; 0.1.0 wrote no such field. */
@@ -20,7 +20,7 @@ export type OlderDefaults = Readonly<Record<number, Readonly<Record<string, numb
 
 /**
  * For each older version, the defaults that differ from the next one: path and old value.
- * A default changed for version 4 is one more line under 3, with the value 0.3.0 had.
+ * A default changed for version 5 is one more line under 4, with the value 0.4.0 had.
  */
 export const OLDER_DEFAULTS: OlderDefaults = {
   1: {
@@ -33,7 +33,22 @@ export const OLDER_DEFAULTS: OlderDefaults = {
   },
   2: {},
   3: { 'defences.longRange.weapon.hitChance.ballistic': 0.45 },
+  4: {
+    'defences.longRange.weapon.ammo': 12,
+    'defences.longRange.weapon.channels': 2,
+    'defences.highAltitude.weapon.ammo': 8,
+    'defences.highAltitude.weapon.channels': 2,
+    'defences.mediumRange.weapon.ammo': 18,
+    'defences.mediumRange.weapon.channels': 2,
+    'defences.shortRange.weapon.ammo': 12,
+    'defences.shortRange.weapon.channels': 2,
+  },
 };
+
+/** Up to this version a battery's `ammo` was all its missiles; since then it is those on each of its launchers. */
+const LAST_WITH_TOTALS = 4;
+/** The launchers such a total is spread over: as many as this version gives a battery. */
+const SPREAD_OVER = 4;
 
 /** A catalogue as it is written: with the version of today's defaults on top. */
 export function stampCatalog(catalog: Catalog): object {
@@ -49,6 +64,12 @@ function at(root: unknown, path: string): unknown {
   let value = root;
   for (const part of path.split('.')) value = isPlain(value) && Object.hasOwn(value, part) ? value[part] : undefined;
   return value;
+}
+
+/** Replaces the value at a dotted path that is there. */
+function put(catalog: Catalog, path: string, value: unknown): void {
+  const dot = path.lastIndexOf('.');
+  (at(catalog, path.slice(0, dot)) as Record<string, unknown>)[path.slice(dot + 1)] = value;
 }
 
 /** Speeds are compared as the player reads them, in whole km/h: that is what copied text holds. */
@@ -99,7 +120,27 @@ export function upgradeCatalog(catalog: Catalog, held: readonly number[], older 
     const today = at(DEFAULT_CATALOG, path);
     const value = at(catalog, path);
     if (today === undefined || !held.some((v) => same(path, value, defaultAt(older, v, path)))) continue;
-    const dot = path.lastIndexOf('.');
-    (at(catalog, path.slice(0, dot)) as Record<string, unknown>)[path.slice(dot + 1)] = today;
+    put(catalog, path, today);
   }
+}
+
+/** The player's own totals in `data`, the input before it was sanitized into `catalog`, as missiles on each launcher. */
+function totalsSpread(data: unknown, catalog: Catalog, held: readonly number[]): [path: string, each: number][] {
+  if (held.length === 0 || held.some((v) => v > LAST_WITH_TOTALS)) return [];
+  return Object.entries(DEFAULT_CATALOG.defences).flatMap(([kind, spec]): [string, number][] => {
+    const path = `defences.${kind}.weapon.ammo`;
+    // A number that was not there has today's default already.
+    if (spec.weapon?.type !== 'missile' || !Number.isFinite(at(data, path))) return [];
+    const total = at(catalog, path) as number;
+    if (held.some((v) => same(path, total, defaultAt(OLDER_DEFAULTS, v, path)))) return [];
+    return [[path, Math.ceil(total / SPREAD_OVER)]];
+  });
+}
+
+/** Brings the catalogue read from `data` up to date, see `upgradeCatalog`; `held` is from `heldVersions`. */
+export function modernize(catalog: Catalog, data: unknown, held: readonly number[]): void {
+  // Worked out before the defaults are replaced: a spread total can look like an old default, and the other way round.
+  const spread = totalsSpread(data, catalog, held);
+  upgradeCatalog(catalog, held);
+  for (const [path, each] of spread) put(catalog, path, each);
 }

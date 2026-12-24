@@ -17,7 +17,7 @@ export class GroundSampler {
 
   constructor(
     private readonly sample: (lon: number, lat: number) => number | undefined,
-    private readonly now: () => number,
+    private readonly clock: () => number,
     private readonly perFrame = 80,
   ) {
     this.left = perFrame;
@@ -31,11 +31,16 @@ export class GroundSampler {
     this.cache.clear();
   }
 
+  /** The height as it is drawn at this moment and exactly there. Past the cache and the limit: for a few look-ups. */
+  now(lon: number, lat: number): number | undefined {
+    return this.sample(lon, lat);
+  }
+
   /** Height of the drawn surface, or undefined when it is not known (yet). */
   height(lon: number, lat: number): number | undefined {
     const key = Math.round((lat + 90) * CELLS_PER_DEGREE) * 1_000_000 + Math.round((lon + 180) * CELLS_PER_DEGREE);
     const known = this.cache.get(key);
-    const time = this.now();
+    const time = this.clock();
     if (known && time - known.at < STALE_MS) return known.height;
     if (this.left <= 0) return known?.height;
     this.left--;

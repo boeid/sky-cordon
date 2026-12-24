@@ -85,9 +85,11 @@ export interface WeaponBase {
   readonly rangeKm: number;
   readonly minTargetKm: number;
   readonly maxTargetKm: number;
+  /** Between two shots: of the same launcher, or of the gun. */
   readonly reloadS: number;
-  /** Interceptors, or bursts for a gun. */
+  /** Missiles on each launcher, or bursts for a gun. */
   readonly ammo: number;
+  /** The most interceptors in the air at the same time, from all launchers together. */
   readonly channels: number;
   /** Per interceptor, or per burst for a gun. 0 means never engaged. */
   readonly hitChance: HitChances;
@@ -95,6 +97,8 @@ export interface WeaponBase {
 
 export interface MissileSpec extends WeaponBase {
   readonly type: 'missile';
+  /** How many launchers stand around the battery, 1 to 8. */
+  readonly launchers: number;
   readonly speed: number;
   readonly turnDegS: number;
 }
@@ -196,6 +200,8 @@ export interface InterceptorState extends FlyingState {
   /** The kind of battery that fired it. */
   readonly kind: DefenceKind;
   readonly defenceId: string;
+  /** Which of that battery's launchers it came from: 1 for the first. */
+  readonly stand: number;
   readonly threatId: number;
   /** The kind of that threat, which stays known for the moment between its end and this one's. */
   readonly threatKind: ThreatKind;
@@ -223,6 +229,14 @@ export interface SiteState {
   readonly alive: boolean;
 }
 
+/** One launcher of a missile battery. Red's launchers are `LauncherState`. */
+export interface StandState {
+  readonly pos: Readonly<GeoPos>;
+  readonly ammo: number;
+  /** Seconds until it can fire again. */
+  readonly reload: number;
+}
+
 export interface DefenceState {
   readonly id: string;
   readonly kind: DefenceKind;
@@ -230,8 +244,11 @@ export interface DefenceState {
   readonly hp: number;
   readonly alive: boolean;
   readonly mode: DefenceMode;
+  /** The launchers of a missile battery in the order of their numbers; none for a gun or a radar. */
+  readonly stands: readonly StandState[];
+  /** All that is left: on every launcher together, or bursts of a gun. */
   readonly ammo: number;
-  /** Seconds until it can fire again. */
+  /** Seconds until it can fire again: for a battery, until the next launcher that has missiles left can. */
   readonly reload: number;
   readonly busyChannels: number;
   /** The fan that is on or, during a switch, the one coming on; null when the sensor sees all round. */

@@ -20,6 +20,7 @@ import type {
   SimEvent,
   SiteState,
   SkipReason,
+  StandState,
   ThreatState,
   Vec3,
 } from './types';
@@ -34,7 +35,17 @@ export interface FanChoice {
   readonly readyStep: number;
 }
 
+/** A battery's launcher. */
+export interface Stand extends Mutable<StandState> {
+  /** 1 for the first. */
+  readonly number: number;
+  /** Where its missiles start. */
+  readonly vec: Vec3;
+  readyStep: number;
+}
+
 export interface Defence extends Mutable<DefenceState> {
+  readonly stands: readonly Stand[];
   readonly spec: DefenceSpec;
   readonly mast: Vec3;
   /** Where the sensor looks with fan 1 and with fan 2; null when it sees all round. Fixed for the whole run. */
@@ -43,6 +54,7 @@ export interface Defence extends Mutable<DefenceState> {
   fanReadyStep: number;
   /** The step of the last order to switch, and what a change of mind at that same step goes back to. */
   lastSwitch: { readonly step: number; readonly before: FanChoice } | null;
+  /** For a battery it follows from its launchers', see `spendFrom`. */
   readyStep: number;
 }
 

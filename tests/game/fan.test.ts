@@ -286,11 +286,17 @@ describe('where a fan points by itself', () => {
 });
 
 describe('with every sector at 360 degrees', () => {
-  /** The numbers as they were when the games were recorded. */
+  /** The numbers as they were when the games were recorded. Batteries had no launchers of their own: that is one, at the battery. */
+  const single = (ammo: number) => ({ launchers: 1, ammo, channels: 2 });
   const then = sanitizeCatalog({
     defences: {
-      longRange: { sectorDeg: 360, weapon: { hitChance: { ballistic: 0.45, cruise: 0.8, drone: 0.7, rocket: 0.15 } } },
-      highAltitude: { sectorDeg: 360 },
+      longRange: {
+        sectorDeg: 360,
+        weapon: { ...single(12), hitChance: { ballistic: 0.45, cruise: 0.8, drone: 0.7, rocket: 0.15 } },
+      },
+      highAltitude: { sectorDeg: 360, weapon: single(8) },
+      mediumRange: { weapon: single(18) },
+      shortRange: { weapon: single(12) },
     },
     launchers: { drone: { speed: 55 }, cruise: { speed: 240 }, ballistic: { speed: 1800 } },
   }).catalog;

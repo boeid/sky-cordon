@@ -323,7 +323,7 @@ async function unitEditor() {
   await shot('09-menu');
   await tapButton('Unit editor');
   await tapButton(/^Medium-range/);
-  const ammo = page.getByRole('textbox', { name: /ammo|interceptors/i }).first();
+  const ammo = page.getByRole('textbox', { name: 'Missiles per launcher' }).first();
   await ammo.fill('5');
   await ammo.press('Enter');
   check('the unit editor takes a number', await state((s) => s.catalog.value.defences.mediumRange.weapon.ammo === 5));
@@ -331,7 +331,7 @@ async function unitEditor() {
   await tapButton('Close');
   await tapButton('RUN');
   await until('the run', (s) => s.phase.value === 'run');
-  check('a new run uses the edited number', await state((s) => s.sim.value.defences.every((d) => d.kind !== 'mediumRange' || d.ammo === 5) && s.sim.value.defences.length > 0));
+  check('a new run uses the edited number', await state((s) => s.sim.value.defences.every((d) => d.kind !== 'mediumRange' || (d.ammo === 20 && d.stands.every((x) => x.ammo === 5))) && s.sim.value.defences.length > 0));
   await tapButton('END');
   check('END goes back to planning', await state((s) => s.phase.value === 'plan' && s.sim.value === null));
   await state((s) => s.resetCatalog());
@@ -653,7 +653,7 @@ async function interceptorRow(from) {
   check(
     'its panel says where from, after what, and how long, fast, high and likely',
     Object.keys(facts).join() === 'From,Target,Time to go,Speed,Height,Chance to hit' &&
-      /battery/.test(facts.From) && facts.Speed === `${Math.round(it.speed * 3.6)} km/h` && / k?m$/.test(facts.Height) && /^\d+%$/.test(facts['Chance to hit']),
+      /battery.*, launcher\s[1-4]$/.test(facts.From) && facts.Speed === `${Math.round(it.speed * 3.6)} km/h` && / k?m$/.test(facts.Height) && /^\d+%$/.test(facts['Chance to hit']),
     JSON.stringify(facts),
   );
   const prey = await state((s, id) => s.sim.value.threats.find((t) => t.id === id)?.pos ?? null, it.threatId);
@@ -716,14 +716,14 @@ async function mapTap() {
     (s) => {
       const { interceptors, threats, sites, defences, launchers } = s.sim.value;
       const apart = (a, b) => Math.hypot(a.pos.lat - b.pos.lat, (a.pos.lon - b.pos.lon) * Math.cos((a.pos.lat * Math.PI) / 180)) * 111_000;
-      return interceptors.some((i) => [...threats, ...sites, ...defences, ...launchers].every((o) => apart(i, o) > 1500));
+      return interceptors.some((i) => [...threats, ...sites, ...defences, ...defences.flatMap((d) => d.stands), ...launchers].every((o) => apart(i, o) > 1500));
     },
     { step: 0.25 },
   );
   const it = await state((s) => {
     const { interceptors, threats, sites, defences, launchers } = s.sim.value;
     const apart = (a, b) => Math.hypot(a.pos.lat - b.pos.lat, (a.pos.lon - b.pos.lon) * Math.cos((a.pos.lat * Math.PI) / 180)) * 111_000;
-    return interceptors.find((i) => [...threats, ...sites, ...defences, ...launchers].every((o) => apart(i, o) > 1500));
+    return interceptors.find((i) => [...threats, ...sites, ...defences, ...defences.flatMap((d) => d.stands), ...launchers].every((o) => apart(i, o) > 1500));
   });
   await page.evaluate((view) => window.__sky.setCamera(view), { lon: it.pos.lon, lat: it.pos.lat, height: it.pos.h + 6000, heading: 0, pitch: -90, roll: 0 });
   await settle();
@@ -827,6 +827,106 @@ async function effects() {
   await page.evaluate(() => delete performance.now);
   await tapButton('END');
   check('END goes back to planning from a run', await state((s) => s.phase.value === 'plan'));
+}
+
+/** The symbols of launchers on the map, with where they are on the screen. */
+const standsShown = () =>
+  page.evaluate(() => {
+    const { scene } = window.__sky.viewer;
+    const found = [];
+    for (let i = 0; i < scene.primitives.length; i++) {
+      const list = scene.primitives.get(i);
+      if (typeof list.get !== 'function' || typeof list.length !== 'number') continue;
+      for (let j = 0; j < list.length; j++) {
+        const o = list.get(j);
+        if (typeof o.image !== 'string' || !o.image.startsWith('sc:mark:stand') || !o.show) continue;
+        const { longitude, latitude } = scene.globe.ellipsoid.cartesianToCartographic(o.position);
+        found.push({ lon: (longitude * 180) / Math.PI, lat: (latitude * 180) / Math.PI, solid: o.color.alpha, empty: o.image.endsWith('Empty') });
+      }
+    }
+    return found;
+  });
+const metresApart = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180)) * 111_195;
+
+/** One battery with several targets at once: its launchers on the map, in the run and in its panel. */
+async function launchersOfABattery() {
+  const home = { lon: area.lon + 0.05, lat: area.lat + 0.09 };
+  await state((s, a) => {
+    s.newScenario();
+    const city = s.place('site', 'city', { lon: a.lon + 0.05, lat: a.lat - 0.02 });
+    window.__battery = s.place('defence', 'longRange', a);
+    s.setFacing(window.__battery, 0);
+    for (let i = 0; i < 4; i++) {
+      const from = s.place('launcher', 'ballistic', { lon: a.lon - 0.6 + 0.4 * i, lat: a.lat + 3 });
+      s.updateOrder(from, s.addOrder(from, city), { count: 6, interval: 2 });
+    }
+    s.setTool({ type: 'none' });
+    s.select(null);
+  }, home);
+  const id = await page.evaluate(() => window.__battery);
+  await look({ north: 0, east: 0, height: 60_000, pitch: -90 }, home);
+  check('from far away a battery is one symbol', (await standsShown()).length === 0);
+  await look({ north: 0, east: 0, height: 10_500, pitch: -90 }, home);
+  const planned = await standsShown();
+  check(
+    'from 10 km its four launchers stand around it',
+    planned.length === 4 && planned.every((p) => p.solid === 1 && Math.abs(metresApart(home, p) - 1200) < 20),
+    planned.map((p) => `${metresApart(home, p).toFixed()} m`).join(', '),
+  );
+  await tapPlace(planned[0], 'a launcher of the battery');
+  check('a tap on a launcher selects its battery', await state((s, d) => s.selection.value?.type === 'defence' && s.selection.value.id === d, id));
+  const facts = await panel().innerText();
+  check('its panel says how many launchers and missiles it has', /Launchers\s+4\b/.test(facts) && /Missiles\s+16 \(4 on each\)/.test(facts));
+  await shot('45-launchers-plan');
+
+  await tapButton('RUN');
+  await until('the run', (s) => s.phase.value === 'run');
+  await tapButton('Pause');
+  const same = await standsShown();
+  check('in the run they stand where they stood', same.length === 4 && same.every((p) => planned.some((q) => metresApart(p, q) < 1)));
+  await skipUntil('the first shot', (s, events) => events.some((e) => e.type === 'interceptorLaunched'), { step: 0.25 });
+  // In small steps from here, so that the trails begin where the missiles do.
+  for (let i = 0; i < 8; i++) {
+    await state((s) => s.advance(0.4));
+    await frames(1);
+  }
+  const fired = await state((s) => [...new Set(s.sim.value.interceptors.map((i) => i.stand))]);
+  check('with several targets it has fired from several launchers', fired.length >= 3, `launchers ${fired.join(', ')}`);
+  await look({ north: -12_800, east: 0, height: 5200, pitch: -22 }, home);
+  await frames(3);
+  await shot('46-launchers-firing');
+
+  /** The boxes as they are read, and as the run has it. */
+  const boxes = () => panel().getByRole('group', { name: 'Launchers' }).locator('li').evaluateAll((all) => all.map((b) => b.getAttribute('aria-label')));
+  const wanted = () =>
+    state((s, d) => s.sim.value.defences.find((x) => x.id === d).stands.map(({ ammo, reload }, i) => {
+      const left = Math.ceil(reload - 1e-6);
+      return `Launcher ${i + 1}: ${ammo === 0 ? 'empty' : `${ammo} missile${ammo === 1 ? '' : 's'} left, ${left > 0 ? `reloading, ${left} s` : 'ready'}`}`;
+    }), id);
+  const agrees = async (what) => {
+    await sleep(400);
+    await frames(2);
+    const [shown, due] = [await boxes(), await wanted()];
+    const heading = await panel().locator('.sc-stands h3').textContent();
+    const left = await state((s, d) => s.sim.value.defences.find((x) => x.id === d).ammo, id);
+    check(`${what}: the row of launchers in the panel agrees with the run`, JSON.stringify(shown) === JSON.stringify(due) && heading.includes(` ${left} missile`), `${heading} | ${shown.join('; ')}`);
+  };
+  await agrees('while they reload');
+  const then = await wanted();
+  const time = await state((s) => s.sim.value.time);
+  await skipUntil('an empty launcher', (s) => s.sim.value.defences[0].stands.some((x) => x.ammo === 0), { step: 0.25 });
+  await agrees('with an empty one');
+  await panel().locator('.sc-stands').evaluate((row) => row.scrollIntoView({ block: 'center' }));
+  await look({ north: 0, east: 0, height: 10_500, pitch: -90 }, home);
+  const empty = await state((s) => s.sim.value.defences[0].stands.filter((x) => x.ammo === 0).length);
+  const dim = (await standsShown()).filter((p) => p.empty && p.solid < 0.7).length;
+  check('an empty launcher is dimmed on the map', dim === empty, `${dim} of ${empty}`);
+  await shot('47-launchers-empty');
+  await state((s, t) => s.seek(t), time);
+  check('going back in time gives the launchers their missiles again', JSON.stringify(await wanted()) === JSON.stringify(then));
+  await agrees('after going back');
+  await tapButton('END');
+  await state((s) => s.select(null));
 }
 
 // ---------------------------------------------------------------- helpers for the parts below
@@ -2211,6 +2311,7 @@ const PARTS = {
     await running();
     await report();
     await effects();
+    await launchersOfABattery();
   },
   numbers,
   fan,

@@ -20,7 +20,7 @@ describe('the line about what a battery is doing', () => {
     expect(line({ is: 'firing', ...missile })).toEqual(['About to fire.']);
     expect(line({ is: 'noThreat' })).toEqual(['Nothing in the air that it can hit.']);
     expect(line({ is: 'holding' })).toEqual(['Holding fire.']);
-    expect(line({ is: 'empty' })).toEqual(['Out of interceptors.']);
+    expect(line({ is: 'empty' })).toEqual(['Out of missiles.']);
     expect(line({ is: 'empty' }, true)).toEqual(['Out of bursts.']);
   });
 

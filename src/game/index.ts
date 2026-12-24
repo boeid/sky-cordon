@@ -33,6 +33,7 @@ export { coverageOutline } from './sensing';
 export { stampCatalog } from './catalogVersions';
 export { catalogText, readCatalog, sanitizeCatalog } from './sanitize';
 export { createSimulation } from './simulation';
+export { STAND_RING_M, standPlaces } from './stands';
 export { coneTerrain, flatTerrain, ridgeTerrain, surfaceAt } from './terrain';
 export type { ConeOptions, HeightField, RidgeOptions } from './terrain';
 export type * from './types';
