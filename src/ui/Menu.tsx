@@ -130,8 +130,8 @@ function AttackPage({ store, close }: PageProps) {
   return (
     <>
       <p>
-        Adds a new Red attack on your sites. Your sites, your defences and the launchers you placed stay, so you can
-        use the same defence again and again.
+        Adds a new Red attack on your sites. Your sites, your defences and the Red launchers you placed stay, so you
+        can use the same defence again and again.
       </p>
       {none && <p class="sc-bad">Place at least one site first.</p>}
       <EnemyWeapons store={store} />
@@ -163,6 +163,7 @@ function SavesPage({ store, close }: PageProps) {
   const asking = asked !== null && asked === tidyName(name);
   return (
     <>
+      <p>The plan on the map is kept by itself. Save keeps a copy of it.</p>
       <form
         class="sc-row sc-save"
         onSubmit={(e) => {
@@ -190,8 +191,7 @@ function SavesPage({ store, close }: PageProps) {
           {asking ? 'Replace?' : 'Save'}
         </button>
       </form>
-      <p class="sc-dim">To use a defence again: load its plan, then "Generate attack".</p>
-      {names.length === 0 && <p class="sc-dim">Nothing saved yet.</p>}
+      {names.length > 0 && <p class="sc-dim">To use a defence again: load its plan, then "Generate attack".</p>}
       <ul class="sc-list">
         {names.map((saved) => {
           const count = counts.get(saved);

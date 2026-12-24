@@ -38,7 +38,9 @@ describe('asking before a save is replaced', () => {
 
 describe('the line under a saved plan', () => {
   it('counts what is in it', () => {
-    expect(planLine({ sites: 3, defences: 9, launchers: 9 })).toBe('3 sites, 9 defences, 9 launchers');
-    expect(planLine({ sites: 1, defences: 1, launchers: 0 })).toBe('1 site, 1 defence, 0 launchers');
+    /** As it reads: the spaces inside a count do not break. */
+    const read = (...args: Parameters<typeof planLine>) => planLine(...args).replaceAll('\u00a0', ' ');
+    expect(read({ sites: 3, defences: 9, launchers: 9 })).toBe('3 sites, 9 defences, 9 Red launchers');
+    expect(read({ sites: 1, defences: 1, launchers: 0 })).toBe('1 site, 1 defence, 0 Red launchers');
   });
 });

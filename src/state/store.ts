@@ -429,7 +429,7 @@ export function createStore(deps: StoreDeps): Store {
     const launcher = findLauncher(launcherId);
     if (!launcher) return null;
     if (launcher.orders.length >= MAX_ORDERS_PER_LAUNCHER) {
-      notify('This launcher has no room for more orders');
+      notify('This Red launcher has no room for more orders');
       return null;
     }
     const order: StrikeOrder = {
@@ -589,12 +589,12 @@ export function createStore(deps: StoreDeps): Store {
       const made = makeAttack(base, difficulty, terrain, catalog.peek(), settings.peek().enemy);
       const added = made.launchers.slice(own.length);
       if (added.length === 0) {
-        notify('No launcher can reach these sites with the current numbers');
+        notify('No Red launcher can reach these sites with the current numbers');
         return false;
       }
       // More than that would be gone when the plan is read again.
       if (made.launchers.length > MAX_UNITS_PER_GROUP) {
-        notify(`No room for more than ${MAX_UNITS_PER_GROUP} launchers: delete some first`);
+        notify(`No room for more than ${MAX_UNITS_PER_GROUP} Red launchers: delete some first`);
         return false;
       }
       const keep = allIds(base);
@@ -832,7 +832,7 @@ export function createStore(deps: StoreDeps): Store {
     }
     const orders = s.launchers.flatMap((l) => l.orders);
     if (orders.length === 0) {
-      return { ok: false, message: 'Nothing to launch: give a launcher a target, or generate an attack' };
+      return { ok: false, message: 'Nothing to launch: give a Red launcher a target, or generate an attack' };
     }
     const skipped = new Set(
       problems.filter((p) => p.code === 'outOfReach' || p.code === 'missingTarget').map((p) => p.id),

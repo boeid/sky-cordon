@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 
 import { connectSound } from '../audio';
 import { isFlying } from '../state/types';
-import type { Store } from '../state/types';
+import type { Selection, Store } from '../state/types';
 import { backHandler, closeTopLayer } from './backButton';
 import type { BackWindow } from './backButton';
 import { Coach, coachSeen } from './Coach';
@@ -15,6 +15,7 @@ import { Menu } from './Menu';
 import type { MenuPage } from './Menu';
 import { Palette } from './Palette';
 import type { PaletteTab } from './Palette';
+import { sidePanels } from './panels';
 import { ReportDialog } from './ReportDialog';
 import { InterceptorStrip, RunStatus, SkipStatus, ThreatStrip } from './RunHud';
 import { Timeline } from './Timeline';
@@ -55,7 +56,7 @@ function Busy({ store }: { store: Store }) {
   );
 }
 
-/** What the collapsed inspector is about. */
+/** What the small button of the info page is about. */
 function selectionName(store: Store): string | null {
   const selection = store.selection.value;
   if (!selection) return null;
@@ -67,6 +68,10 @@ function selectionName(store: Store): string | null {
   return unitLabel(store.scenario.value, store.catalog.value, String(selection.id));
 }
 
+/** Red for what is the enemy's, as on its page. */
+const selectionSide = (selection: Selection | null): 'red' | 'blue' =>
+  selection?.type === 'threat' || selection?.type === 'launcher' ? 'red' : 'blue';
+
 export function App({ store, extras }: { store: Store; extras: UiExtras }) {
   const phase = store.phase.value;
   const tool = store.tool.value;
@@ -77,10 +82,11 @@ export function App({ store, extras }: { store: Store; extras: UiExtras }) {
   // Null while closed; a null target opens it on its first page.
   const [editor, setEditor] = useState<{ target: EditorTarget | null } | null>(null);
   const [timeline, setTimeline] = useState(false);
-  const [coach, setCoach] = useState(() => !coachSeen());
+  /** Up to 0.4.0 "first steps done" was stored apart from the settings. */
+  const [coachedBefore] = useState(coachSeen);
   const [tab, setTab] = useState<PaletteTab>('site');
-  const [paletteOpen, setPaletteOpen] = useState(true);
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  // See `PanelsNow.aside`.
+  const [aside, setAside] = useState<Selection | null>(null);
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => (root.current ? connectSound(store, root.current) : undefined), [store]);
@@ -107,11 +113,6 @@ export function App({ store, extras }: { store: Store; extras: UiExtras }) {
       delete host.__skyOnBack;
     };
   }, [store]);
-  // A new selection shows its panel, even if the last one was tucked away.
-  useEffect(() => {
-    if (selection) setInspectorOpen(true);
-  }, [selection?.type, selection?.id]);
-
   // Each run starts with the timeline closed.
   useEffect(() => {
     if (phase !== 'run') setTimeline(false);
@@ -121,10 +122,13 @@ export function App({ store, extras }: { store: Store; extras: UiExtras }) {
   const modal = menu !== null || editor !== null;
   const timelineShown = timeline && !modal && phase === 'run';
   // One side panel at a time, so the map keeps at least two thirds of the screen.
-  const inspector = !modal && selection !== null && tool.type === 'none' && phase !== 'report';
-  const inspectorShown = inspector && inspectorOpen;
-  const paletteAllowed = !modal && phase === 'plan' && (tool.type === 'none' || tool.type === 'place');
-  const paletteShown = paletteAllowed && paletteOpen && !inspectorShown;
+  const settings = store.settings.value;
+  const { page, units } = sidePanels(settings, {
+    selection,
+    aside,
+    pageAllowed: !modal && tool.type === 'none' && phase !== 'report',
+    unitsAllowed: !modal && phase === 'plan' && (tool.type === 'none' || tool.type === 'place'),
+  });
 
   return (
     <div
@@ -140,36 +144,46 @@ export function App({ store, extras }: { store: Store; extras: UiExtras }) {
       />
       {timelineShown && <Timeline store={store} />}
       <Busy store={store} />
-      {paletteShown && <Palette store={store} tab={tab} onTab={setTab} onClose={() => setPaletteOpen(false)} />}
-      {paletteAllowed && !paletteShown && (
+      {units === 'open' && (
+        <Palette store={store} tab={tab} onTab={setTab} onClose={() => store.updateSettings({ paletteOpen: false })} />
+      )}
+      {units === 'small' && (
         <button
           type="button"
           class="sc-btn sc-panel sc-open-palette"
           onClick={() => {
-            setPaletteOpen(true);
-            setInspectorOpen(false);
+            store.updateSettings({ paletteOpen: true });
+            setAside(selection);
           }}
         >
           <Icon name="units" />
           Units
         </button>
       )}
-      {inspectorShown && (
+      {page === 'open' && (
         <Inspector
           store={store}
-          onCollapse={() => setInspectorOpen(false)}
+          onCollapse={() => store.updateSettings({ inspectorOpen: false })}
           onEditNumbers={(target) => setEditor({ target })}
         />
       )}
-      {inspector && !inspectorOpen && (
-        <button type="button" class="sc-btn sc-panel sc-open-inspector" onClick={() => setInspectorOpen(true)}>
+      {page === 'small' && (
+        <button
+          type="button"
+          class={`sc-btn sc-panel sc-open-inspector sc-${selectionSide(selection)}`}
+          aria-label={`Show the panel for ${selectionName(store)}`}
+          onClick={() => {
+            store.updateSettings({ inspectorOpen: true });
+            setAside(null);
+          }}
+        >
           <span class="sc-ellipsis">{selectionName(store)}</span>
           <Icon name="back" />
         </button>
       )}
       {/* A battery's own panel has the switch. Looking at what flies is when the buttons are needed most. */}
-      {!modal && phase === 'run' && (!inspectorShown || isFlying(selection)) && (
-        <FanButtons store={store} place={inspectorShown ? 'beside' : inspector ? 'under' : 'corner'} />
+      {!modal && phase === 'run' && (page !== 'open' || isFlying(selection)) && (
+        <FanButtons store={store} place={page === 'open' ? 'beside' : page === 'small' ? 'under' : 'corner'} />
       )}
       {!modal && phase === 'run' && <RunStatus store={store} />}
       {!modal && phase === 'run' && <ThreatStrip store={store} />}
@@ -179,8 +193,8 @@ export function App({ store, extras }: { store: Store; extras: UiExtras }) {
       {!modal && <ToolBanner store={store} />}
       <Toast store={store} />
       {phase === 'report' && <ReportDialog store={store} />}
-      {coach && phase === 'plan' && !modal && tool.type === 'none' && !selection && (
-        <Coach onDone={() => setCoach(false)} />
+      {!coachedBefore && !settings.coachDone && phase === 'plan' && !modal && tool.type === 'none' && !selection && (
+        <Coach onDone={() => store.updateSettings({ coachDone: true })} />
       )}
       {menu && (
         <Menu

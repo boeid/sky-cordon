@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 
 import { DEFAULT_CATALOG } from '../../src/game';
-import { missilesLeft, missilesText, standBoxes } from '../../src/ui/stands';
+import { loadText, missilesLeft, standBoxes } from '../../src/ui/stands';
 
 const pos = { lon: 0, lat: 0, h: 0 };
 
@@ -32,7 +32,13 @@ it('counts the missiles of all launchers together', () => {
     'Launchers: 1 missile left',
     'Launchers: 0 missiles left',
   ]);
+});
+
+it('says what a battery has in one line, for any number of launchers and missiles', () => {
   const weapon = DEFAULT_CATALOG.defences.longRange.weapon;
-  expect(weapon?.type === 'missile' && missilesText(weapon.launchers, weapon.ammo)).toBe('16 (4 on each)');
-  expect(missilesText(1, 12)).toBe('12');
+  expect(weapon?.type === 'missile' && loadText(weapon.launchers, weapon.ammo)).toBe('4 launchers, 4 missiles on each');
+  expect(loadText(1, 12)).toBe('1 launcher, 12 missiles on it');
+  expect(loadText(8, 1)).toBe('8 launchers, 1 missile on each');
+  expect(loadText(1, 1)).toBe('1 launcher, 1 missile on it');
+  expect(loadText(2, 0)).toBe('2 launchers, 0 missiles on each');
 });
