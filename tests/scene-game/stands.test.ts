@@ -55,13 +55,16 @@ it('a launcher behind the name of its battery is faint, and solid again beside a
 });
 
 describe('where launchers stand while planning', () => {
-  it('is where a run puts them, inland and at a coast', () => {
-    for (const heightAt of [(): number => 100, coast(500), coast(300, 5), (): number => 0]) {
+  it('is where a run puts them, inland, at a coast and on a low shore', () => {
+    for (const heightAt of [(): number => 100, coast(500), coast(300, 5), coast(500, 0.4), (): number => 0]) {
       const { ask } = globe(heightAt);
       const scenario = { version: 1 as const, name: '', seed: 1, sites: [], launchers: [], defences: [{ id: 'd', kind: 'longRange' as const, pos: HOME, mode: 'auto' as const }] };
       const run = createSimulation(scenario, { heightAt }).defences[0]!.stands.map((s) => ({ lon: s.pos.lon, lat: s.pos.lat }));
       expect(ask()).toEqual(run);
     }
+    // The sea as it is drawn is not quite flat.
+    const { ask } = globe((lon, lat) => coast(500)(lon, lat) || 0.002);
+    expect(away(ask())).toEqual([700, 700, 1200, 1200]);
   });
 
   it('does not wait for map tiles where all is plainly land', () => {
@@ -108,6 +111,9 @@ describe('where launchers stand while planning', () => {
     const looks = ground.looks;
     expect(ask(3, 4000)).toBe(second);
     expect(ground.looks).toBe(looks);
+    // Looked at again, with nothing new: the very same list, so nothing is drawn afresh.
+    expect(ask(4, 1500)).toBe(second);
+    expect(ground.looks).toBeGreaterThan(looks);
   });
 
   it('follows its battery, a new number of launchers, and a battery that comes into view again', () => {

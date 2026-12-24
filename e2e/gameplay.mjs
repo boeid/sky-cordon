@@ -926,6 +926,23 @@ async function launchersOfABattery() {
   check('going back in time gives the launchers their missiles again', JSON.stringify(await wanted()) === JSON.stringify(then));
   await agrees('after going back');
   await tapButton('END');
+
+  // The most a player can enter.
+  await state((s) => {
+    const catalog = JSON.parse(s.exportCatalog());
+    Object.assign(catalog.defences.longRange.weapon, { launchers: 8, ammo: 9999 });
+    s.importCatalog(JSON.stringify(catalog));
+  });
+  await tapButton('RUN');
+  await until('the run', (s) => s.phase.value === 'run');
+  await tapButton('Pause');
+  await state((s, d) => s.select({ type: 'defence', id: d }), id);
+  await frames(2);
+  const full = await panel().locator('.sc-stands li').evaluateAll((all) => all.map((b) => ({ said: b.innerText.split('\n')[0], cut: b.scrollWidth > b.clientWidth })));
+  check('eight launchers with the longest numbers fit in the panel', full.length === 8 && full.every((b) => b.said === '9999' && !b.cut), full.map((b) => b.said + (b.cut ? ' cut' : '')).join(', '));
+  await shot('48-launchers-most');
+  await tapButton('END');
+  await state((s) => s.resetCatalog());
   await state((s) => s.select(null));
 }
 

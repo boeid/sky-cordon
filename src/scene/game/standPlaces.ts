@@ -47,8 +47,11 @@ export function showDistance(pxPerRadian: number): number {
   return STAND_RING_M * (1 + (EDGE * pxPerRadian) / SHOW_PX);
 }
 
-/** Heights of the drawn globe up to this may be the sea: its mesh is that rough. */
-const SEA_M = 1;
+/**
+ * A run takes anything over 0 for land. The drawn sea is off by some millimetres; a limit any higher
+ * takes low shores for the sea too, and launchers there would jump when the run starts.
+ */
+const SEA_M = 0.003;
 /** Nobody waits for finer map tiles to tell this from the sea. */
 const SURELY_LAND_M = 20;
 /** Map tiles can take long on a slow connection: then what is there has to do. */
@@ -76,6 +79,11 @@ export interface DrawnGround {
 }
 
 const samePlace = (a: LonLat, b: LonLat): boolean => a.lon === b.lon && a.lat === b.lat;
+
+/** The list already known where the new one says the same, so that nothing is drawn afresh. */
+function unlessSame(known: readonly LonLat[] | null | undefined, found: readonly LonLat[]): readonly LonLat[] {
+  return known?.length === found.length && known.every((p, i) => samePlace(p, found[i] as LonLat)) ? known : found;
+}
 
 /**
  * Where launchers stand while planning. The rules use heights that are only loaded for a run,
@@ -107,7 +115,7 @@ export class PlanPlaces {
     this.left--;
     const places = this.look(pos, count, settled || now - entry.since > WAIT_MS);
     if (places) {
-      entry.places = places;
+      entry.places = unlessSame(entry.places, places);
       entry.from = distanceM;
     }
     return entry.places;
@@ -116,9 +124,7 @@ export class PlanPlaces {
   /** A run has worked them out from the heights the rules use. */
   learn(id: string, pos: LonLat, places: readonly LonLat[]): void {
     const known = this.entries.get(id)?.places;
-    const same = known?.length === places.length && known.every((p, i) => samePlace(p, places[i] as LonLat));
-    // The same list where nothing is new, so that nothing is drawn afresh.
-    this.entries.set(id, { pos, count: places.length, places: same ? known : places, since: 0, from: 0 });
+    this.entries.set(id, { pos, count: places.length, places: unlessSame(known, places), since: 0, from: 0 });
   }
 
   /** The battery's launchers are not on the screen: the next time they are looked at afresh. */

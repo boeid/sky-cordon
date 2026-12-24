@@ -176,7 +176,7 @@ The same scenario, seed and numbers always play out the same way, unless the pla
   (`src/scene/unseenSky.ts`).
 - In the code a battery's launchers are called *stands* (`src/game/stands.ts`), because *launchers* are
   Red's. None stands in the sea: a run tells that from its own heights, planning from the globe as it
-  is drawn (`src/scene/game/standPlaces.ts`), so on a coast one can move a little when the run starts.
+  is drawn (`src/scene/game/standPlaces.ts`), so on a coast one can move when the run starts.
 - A run can go back because the simulation is deterministic: `src/state/timeline.ts` keeps snapshots
   and the player's orders, and plays forward again from the nearest one.
 - The rules use heights from `loadHeightField`, the globe draws its own mesh; the two can differ by

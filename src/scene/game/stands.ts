@@ -137,14 +137,19 @@ export class StandsLayer {
         continue;
       }
       const places = this.plan.get(battery.id, battery.pos, battery.count, away, now);
-      if (places !== battery.places) this.lower(battery);
-      if (!places || (battery.marks.length === 0 && raises <= 0)) {
+      if (!places) {
+        this.lower(battery);
         this.waiting = true;
         continue;
       }
-      if (battery.marks.length === 0) {
-        raises--;
-        this.raise(battery, places);
+      if (places !== battery.places) {
+        // Until its turn comes a battery keeps what it shows: nothing blinks when places change.
+        if (raises <= 0) this.waiting = true;
+        else {
+          raises--;
+          this.lower(battery);
+          this.raise(battery, places);
+        }
       }
       this.fade(battery);
     }

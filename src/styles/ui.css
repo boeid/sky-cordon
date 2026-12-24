@@ -811,12 +811,14 @@
 
 .sc-stands ul {
   display: flex;
+  flex-wrap: wrap;
   gap: 3px;
 }
 
+/* One row for all, unless edited numbers are too long for that: then they wrap, so that none is cut off. */
 .sc-stands li {
   flex: 1 1 0;
-  min-width: 0;
+  min-width: max-content;
   max-width: 72px;
   padding: 2px 0;
   border: 1px solid var(--blue);
