@@ -69,7 +69,7 @@ export function isFlying(selection: Selection): boolean {
 
 export type CameraMode = 'free' | 'follow' | 'topDown' | 'unitView';
 
-export type CameraRequest = { type: 'flyTo'; lon: number; lat: number; height: number } | { type: 'fitScenario' };
+export type CameraRequest = { type: 'flyTo'; lon: number; lat: number; height: number } | { type: 'fitScenario'; groundM?: number };
 /** `seq` goes up with every request, so a repeat of the same request is noticed. */
 export type CameraCommand = (CameraRequest & { seq: number }) | null;
 
@@ -231,6 +231,6 @@ export interface Store {
   setTimeScale(scale: TimeScale): void;
   updateSettings(patch: Partial<Settings>): void;
   flyTo(lon: number, lat: number, height: number): void;
-  fitScenario(): void;
+  fitScenario(groundM?: number): void;
   notify(text: string): void;
 }

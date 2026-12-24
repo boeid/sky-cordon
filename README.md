@@ -26,9 +26,10 @@ or, for the version that ships: `npm run build`, then `npm run preview` (http://
 - **What to protect:** city, airfield, power station, harbour and oil refinery.
 - **Enemy weapons:** *Quick start here* and *Generate attack* can be limited to some kinds, for
   example only ballistic missiles. The waves of the other kinds are then made up by waves of the
-  chosen ones, about as strong, and ballistic missiles come from one, two or three directions on
-  *Easy*, *Medium* or *Hard*. The numbers that tune this are in `LIMITED_ATTACK` in
-  `src/game/attack.ts`. The choice is kept with the settings.
+  chosen ones, about as strong, and ballistic missiles come from up to one, two or three directions
+  on *Easy*, *Medium* or *Hard* (fewer in some mixes with rockets, which need fewer of them). The
+  numbers that tune this are in `LIMITED_ATTACK` in `src/game/attack.ts`. The choice is kept with
+  the settings.
 - **Your plan:** it is kept on the device by itself and is there again at the next start. *Save* at
   the top keeps a copy under a name, which is filled in already. A plan that is not saved and that a
   quick start, *New plan* or loading replaces is kept as *Previous plan*; a quick start that you did
@@ -90,7 +91,9 @@ or, for the version that ships: `npm run build`, then `npm run preview` (http://
   | High | Up to 3, smoother edges | One step finer | Up to nine times the pixels of Low, the most map pictures, data and memory |
 
 Unit numbers, settings, the current plan and saved plans are kept in the browser's localStorage, or
-in memory when that is not available, and the game then says so. After an update, every unit number
+in memory when that is not available, and the game then says so. A second copy goes into IndexedDB:
+a browser can lose the last minute of localStorage when the app is killed, and what is missing is
+put back at the next start (`src/app/keptStorage.ts`). After an update, every unit number
 and name you never changed takes its new default; what you changed stays. (Up to 0.4.0 the missiles
 of a battery were one total; one you had set is spread over its launchers.) So a default changed in
 `src/game/catalog.ts` needs its old value in `src/game/catalogVersions.ts`.

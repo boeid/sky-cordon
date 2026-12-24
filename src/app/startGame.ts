@@ -3,10 +3,13 @@ import { effect } from '@preact/signals';
 
 import { applyQuality } from '../scene/createViewer';
 import { attachGameScene } from '../scene/game';
+import { enclosingCircle } from '../scene/game/geometry';
 import { pickGround } from '../scene/game/input';
 import { skipUnseenHaze, skipUnseenSky } from '../scene/unseenSky';
 import { createGameClock } from '../state';
 import type { Store } from '../state';
+import { boundsAround } from '../state/terrain';
+import { loadHeightField } from '../terrain/heightField';
 import { attributions, theaters } from '../terrain/worldData';
 import { loadPlaces, mountGameUi } from '../ui';
 import { viewCenterFromApp } from '../ui/viewCenter';
@@ -21,7 +24,16 @@ export function startGame(app: SkyTestHook, store: Store, ui: HTMLElement): void
   attachGameScene(viewer, store);
   // A kept plan is brought into view, as after loading one, unless the address says where to look.
   const { sites, defences, launchers } = store.scenario.peek();
-  if (sites.length + defences.length + launchers.length > 0 && !saysWhere(window.location.search)) store.fitScenario();
+  const circle = enclosingCircle([...sites, ...defences, ...launchers].map((u) => u.pos));
+  if (circle && !saysWhere(window.location.search)) {
+    // The globe has no heights yet: take the one to aim at from the bundled terrain.
+    const { lon, lat } = circle.center;
+    void loadHeightField(boundsAround([circle.center], 1000), { remote: null })
+      .then((ground) => ground.heightAt(lon, lat), () => 0)
+      .then((groundM) => {
+        if (store.cameraCommand.peek() === null && store.cameraMode.peek() === 'free') store.fitScenario(groundM);
+      });
+  }
   // After the scene, which moves the camera in the follow and unit views.
   skipUnseenSky(viewer);
   skipUnseenHaze(viewer);

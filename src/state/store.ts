@@ -600,7 +600,10 @@ export function createStore(deps: StoreDeps): Store {
       const keep = allIds(base);
       batch(() => {
         endRun();
-        scenario.value = renumber({ ...made, launchers: [...own, ...added] }, keep);
+        const next = renumber({ ...made, launchers: [...own, ...added] }, keep);
+        // Another attack on an unchanged quick start: still nothing of the player's in it.
+        if (now === untouched) untouched = next;
+        scenario.value = next;
         const chosen = selection.peek();
         if (chosen?.type === 'launcher' && !findLauncher(String(chosen.id))) selection.value = null;
         tool.value = { type: 'none' };
@@ -990,14 +993,22 @@ export function createStore(deps: StoreDeps): Store {
 
   /**
    * Keeps a plan that is about to be replaced, as "Previous plan", unless it has no units or one
-   * of the saved plans is the same.
+   * of the saved plans is the same. When the unit numbers are replaced too, that one must also have
+   * those of now, or the player's changes to them would be gone.
    */
-  function setAside(): void {
+  function setAside(withNumbers = false): void {
     const plan = scenario.peek();
     if (plan.sites.length + plan.defences.length + plan.launchers.length === 0) return;
     const key = planKey(plan);
     const names = savedNames.peek();
-    if (names.some((name) => planKey(readSave(name)?.scenario ?? emptyScenario(0)) === key)) return;
+    const numbers = JSON.stringify(catalog.peek());
+    const isKept = (name: string): boolean => {
+      const data = savedData(name);
+      if (planKey(sanitizeScenario(data)?.scenario ?? emptyScenario(0)) !== key) return false;
+      if (!withNumbers || numbers === defaultText || !isPlain(data) || !isPlain(data['catalog'])) return true;
+      return JSON.stringify(readCatalog(data['catalog']).catalog) === numbers;
+    };
+    if (names.some(isKept)) return;
     // One quick start after another must not push out the plan the player had made before them.
     const readyMade = plan === untouched;
     if (readyMade && names.includes(PREVIOUS_PLAN) && !isReadyMade(savedData(PREVIOUS_PLAN))) return;
@@ -1039,7 +1050,7 @@ export function createStore(deps: StoreDeps): Store {
     batch(() => {
       endRun();
       // Before the numbers change, so that the old plan is kept with its own.
-      setAside();
+      setAside(changed);
       if (changed) catalog.value = embedded;
       untouched = isReadyMade(data) ? plan : null;
       show(plan);
@@ -1070,8 +1081,8 @@ export function createStore(deps: StoreDeps): Store {
   function command(request: CameraRequest): void {
     cameraCommand.value = { ...request, seq: ++cameraSeq };
   }
-  function fitScenario(): void {
-    command({ type: 'fitScenario' });
+  function fitScenario(groundM?: number): void {
+    command(groundM === undefined ? { type: 'fitScenario' } : { type: 'fitScenario', groundM });
   }
 
   return {

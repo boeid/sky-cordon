@@ -248,6 +248,28 @@ describe('the previous plan', () => {
     expect(units(saved(h, PREVIOUS_PLAN))).toEqual(changed);
   });
 
+  it('is not pushed out by a quick start that only got another attack', async () => {
+    let h: Harness = duel();
+    const mine = units(h.store.scenario.value);
+    await h.store.quickStart(HOME, 'easy', 1);
+    await h.store.generateAttack('hard');
+    await h.store.quickStart(HOME, 'easy', 2);
+    expect(units(saved(h, PREVIOUS_PLAN))).toEqual(mine);
+    // Also with more than one attack, and in a later start.
+    await h.store.generateAttack('easy');
+    await h.store.generateAttack('medium');
+    h = again(h);
+    h.store.newScenario();
+    expect(units(saved(h, PREVIOUS_PLAN))).toEqual(mine);
+    // One in which the player has moved something stays theirs, whatever attack it gets.
+    await h.store.quickStart(HOME, 'easy', 3);
+    h.store.moveUnit(h.store.scenario.value.sites[0]!.id, at(1));
+    await h.store.generateAttack('easy');
+    const changed = units(h.store.scenario.value);
+    h.store.newScenario();
+    expect(units(saved(h, PREVIOUS_PLAN))).toEqual(changed);
+  }, 60_000);
+
   it('is a quick start when there is no plan of the player to keep, and gives way to one', async () => {
     const h = harness();
     await h.store.quickStart(HOME, 'easy', 1);
@@ -300,6 +322,29 @@ describe('the previous plan', () => {
     expect(hp()).toBe(100);
     h.store.loadSaved(PREVIOUS_PLAN);
     expect(hp()).toBe(7);
+  });
+
+  it('keeps unit numbers changed since the plan was saved, when loading another brings its own', () => {
+    const h = duel();
+    h.store.saveScenario('a');
+    h.store.moveUnit(h.store.scenario.value.sites[0]!.id, at(1));
+    h.store.saveScenario('b');
+    const rename = (name: string) => h.store.setCatalogName('defence', 'gun', name);
+    const name = () => h.store.catalog.value.defences.gun.name;
+    const usual = name();
+    rename('Mine');
+    h.store.loadSaved('a');
+    expect(name()).toBe(usual);
+    h.store.loadSaved(PREVIOUS_PLAN);
+    expect(name()).toBe('Mine');
+
+    // Plans that were saved with numbers of their own can be changed for each other without it.
+    h.store.deleteSaved(PREVIOUS_PLAN);
+    h.store.saveScenario('c');
+    h.store.loadSaved('a');
+    h.store.loadSaved('c');
+    expect(name()).toBe('Mine');
+    expect(h.store.savedNames.value).toEqual(['a', 'b', 'c']);
   });
 
   it('has room of its own when the list is full', () => {

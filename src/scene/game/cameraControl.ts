@@ -201,7 +201,7 @@ export class CameraControl {
     return [...sites, ...defences, ...launchers].map((u) => u.pos);
   }
 
-  private fit(pitchDeg?: number): boolean {
+  private fit(pitchDeg?: number, groundM?: number): boolean {
     const circle = enclosingCircle(this.unitPositions());
     if (!circle) return false;
     const { camera } = this.kit.viewer;
@@ -219,7 +219,7 @@ export class CameraControl {
     const freeFovX = 2 * Math.atan(Math.tan(fovX / 2) * (1 - covered));
     const range = fitRange(circle.radiusM, freeFovX, fovY, pitch);
     const aim = destination(circle.center, 270, covered * range * Math.tan(fovX / 2));
-    const height = this.kit.ground.height(circle.center.lon, circle.center.lat) ?? 0;
+    const height = groundM ?? this.kit.ground.height(circle.center.lon, circle.center.lat) ?? 0;
     camera.flyToBoundingSphere(new BoundingSphere(toCartesian(aim.lon, aim.lat, height), 1), {
       offset: new HeadingPitchRange(0, pitch, range),
       duration: FLIGHT_S,
@@ -247,7 +247,7 @@ export class CameraControl {
     }
     if (this.store.cameraMode.peek() !== 'free' || this.mode !== 'free') this.toFree();
     if (command.type === 'fitScenario') {
-      this.fit();
+      this.fit(undefined, command.groundM);
       return;
     }
     const { camera } = this.kit.viewer;

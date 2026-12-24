@@ -148,6 +148,8 @@ describe('small actions', () => {
     store.fitScenario();
     expect(store.cameraCommand.value!.type).toBe('fitScenario');
     expect(store.cameraCommand.value!.seq).toBeGreaterThan(first.seq);
+    store.fitScenario(1200);
+    expect(store.cameraCommand.value).toMatchObject({ type: 'fitScenario', groundM: 1200 });
     store.setCameraMode('topDown');
     store.setTimeScale(16);
     store.setTimeScale(3 as never);

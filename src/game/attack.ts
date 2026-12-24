@@ -61,7 +61,7 @@ export const LIMITED_ATTACK = {
     drone: { count: 6, interval: 8 },
     rocket: { count: 10, interval: 2 },
   },
-  /** From how many directions its ballistic missiles come, seen from the middle of the sites. */
+  /** From how many directions its ballistic missiles come at most, seen from the middle of the sites: one for each wave of them. */
   directions: { easy: 1, medium: 2, hard: 3 },
   /** The widest a direction is, degrees; narrower where so many could not be `apartDeg` apart. */
   widthDeg: 40,
@@ -72,10 +72,12 @@ export const LIMITED_ATTACK = {
 const DIRECTION_TRIES = 24;
 
 /** The waves of the difficulty that are of these kinds, and more of them to make the attack whole. */
-function limitedWaves(difficulty: Difficulty, kinds: readonly ThreatKind[]): Battery[] {
+function limitedWaves(difficulty: Difficulty, kinds: readonly ThreatKind[], launchers: Catalog['launchers']): Battery[] {
   if (kinds.length === 0) return [];
   const alone = LIMITED_ATTACK.alone[difficulty];
-  const made = WAVES[difficulty].filter((wave) => kinds.includes(wave.kind));
+  // What an order cannot hold is left for another wave to make up.
+  const cut = (wave: Battery): Battery => ({ ...wave, count: Math.min(wave.count, launchers[wave.kind].maxPerOrder) });
+  const made = WAVES[difficulty].filter((wave) => kinds.includes(wave.kind)).map(cut);
   // Those the difficulty has no waves of take their turn first, and come even if the rest is an attack already.
   const absent = kinds.filter((kind) => !made.some((wave) => wave.kind === kind));
   const order = [...absent, ...kinds.filter((kind) => !absent.includes(kind))];
@@ -83,7 +85,7 @@ function limitedWaves(difficulty: Difficulty, kinds: readonly ThreatKind[]): Bat
   let missing = made.reduce((part, wave) => part - wave.count / alone[wave.kind], 1);
   for (let turn = 0; ; turn++) {
     const kind = order[turn % order.length] as ThreatKind;
-    const { count, interval } = LIMITED_ATTACK.waves[kind];
+    const { count, interval } = cut({ kind, ...LIMITED_ATTACK.waves[kind] });
     const least = turn < absent.length ? Math.ceil(count / 3) : 0;
     const rounds = Math.max(least, Math.min(count, Math.round(missing * alone[kind])));
     if (rounds === 0) return made;
@@ -291,7 +293,7 @@ export function generateAttack(
   const limited = kinds.length < ENEMY_KINDS.length;
   // A limited attack makes up for a kind that can reach nothing too, so that it is not empty.
   const waves = limited
-    ? limitedWaves(difficulty, kinds.filter((kind) => launchBand(kind, launchers[kind]) !== null))
+    ? limitedWaves(difficulty, kinds.filter((kind) => launchBand(kind, launchers[kind]) !== null), launchers)
     : WAVES[difficulty];
   const ballisticBand = launchBand('ballistic', launchers.ballistic);
   const directions =

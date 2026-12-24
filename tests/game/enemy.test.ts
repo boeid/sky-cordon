@@ -117,6 +117,20 @@ describe('an attack limited to some kinds', () => {
     );
   });
 
+  it('is whole also when an order holds fewer rounds than a wave', () => {
+    const rounds = (kind: ThreatKind, difficulty: Difficulty, maxPerOrder: number): number => {
+      const launchers = { ...CATALOG.launchers, [kind]: { ...CATALOG.launchers[kind], maxPerOrder } };
+      const made = generateAttack(scenario({ sites }), difficulty, flat, { ...CATALOG, launchers }, [kind]);
+      expect(Math.max(...made.launchers.map((l) => l.orders[0]!.count))).toBe(maxPerOrder);
+      return made.launchers.reduce((sum, l) => sum + l.orders[0]!.count, 0);
+    };
+    for (const difficulty of DIFFICULTIES) {
+      for (const kind of ENEMY_KINDS) {
+        for (const most of [1, 2]) expect(rounds(kind, difficulty, most)).toBe(LIMITED_ATTACK.alone[difficulty][kind]);
+      }
+    }
+  });
+
   it('lands within the time window of the difficulty', () => {
     for (const kinds of LIMITS) {
       for (const l of attack('easy', 5, kinds).launchers) {
