@@ -841,12 +841,74 @@ const standsShown = () =>
         const o = list.get(j);
         if (typeof o.image !== 'string' || !o.image.startsWith('sc:mark:stand') || !o.show) continue;
         const { longitude, latitude } = scene.globe.ellipsoid.cartesianToCartographic(o.position);
-        found.push({ lon: (longitude * 180) / Math.PI, lat: (latitude * 180) / Math.PI, solid: o.color.alpha, empty: o.image.endsWith('Empty') });
+        found.push({ lon: (longitude * 180) / Math.PI, lat: (latitude * 180) / Math.PI, solid: o.color.alpha, empty: o.image.endsWith('Empty'), chosen: o.image.includes('Chosen') });
       }
     }
     return found;
   });
 const metresApart = (a, b) => Math.hypot(a.lat - b.lat, (a.lon - b.lon) * Math.cos((a.lat * Math.PI) / 180)) * 111_195;
+
+/** The heights that tell where the launchers stand have come. */
+const placesKnown = () =>
+  until('the places of all launchers', (s) => {
+    const armed = s.scenario.value.defences.filter((d) => s.catalog.value.defences[d.kind].weapon?.type === 'missile');
+    return armed.length > 0 && armed.every((d) => s.stands.value.has(d.id));
+  });
+
+/** Batteries on the shores of the play area: all their launchers are to be seen, and none moves when the run starts. */
+async function launchersAtTheShore() {
+  await look({ north: 0, east: 0, height: 30_000, pitch: -90 });
+  const spots = await page.evaluate(({ lon, lat }) => {
+    const { globe } = window.__sky.viewer.scene;
+    const height = (x, y) => globe.getHeight({ longitude: (x * Math.PI) / 180, latitude: (y * Math.PI) / 180, height: 0 }) ?? 0;
+    const east = Math.cos((lat * Math.PI) / 180);
+    const found = [];
+    // Low land with the sea 300 m away on one side, on a grid of 500 m, 4 km from each other.
+    for (let i = -16; i <= 16; i++) {
+      for (let j = -16; j <= 16; j++) {
+        const p = { lon: lon + (j * 0.0045) / east, lat: lat + i * 0.0045 };
+        if (found.length === 6 || found.some((q) => Math.hypot((q.lon - p.lon) * east, q.lat - p.lat) < 0.036)) continue;
+        const h = height(p.lon, p.lat);
+        const sea = [[0.0027, 0], [-0.0027, 0], [0, 0.0027], [0, -0.0027]].some(([x, y]) => height(p.lon + x / east, p.lat + y) < 0.01);
+        if (h > 2 && h < 60 && sea) found.push(p);
+      }
+    }
+    return found;
+  }, area);
+  check('the play area has shores to stand on', spots.length >= 3, `${spots.length} places`);
+  await state((s, places) => {
+    s.newScenario();
+    for (const p of places) s.place('defence', 'mediumRange', p);
+    const [first] = s.scenario.value.defences;
+    s.addOrder(s.place('launcher', 'drone', { lon: first.pos.lon, lat: first.pos.lat + 1 }), first.id);
+    s.setTool({ type: 'none' });
+    s.select(null);
+  }, spots);
+  await placesKnown();
+  const seen = async (p) => {
+    await look({ north: 0, east: 0, height: 10_500, pitch: -90 }, p);
+    return (await standsShown()).filter((q) => metresApart(p, q) < 1300 && q.solid > 0.25);
+  };
+  const planned = [];
+  for (const p of spots) planned.push(await seen(p));
+  const away = planned.map((four, i) => four.map((q) => metresApart(spots[i], q)));
+  check(
+    'every battery at the shore shows four launchers, none nearer than 600 m',
+    away.every((four) => four.length === 4 && four.every((m) => m > 599 && m < 1201)),
+    away.map((four) => four.map((m) => m.toFixed()).join('/')).join(', '),
+  );
+  await shot('49-launchers-shore');
+  await tapButton('RUN');
+  await until('the run', (s) => s.phase.value === 'run');
+  await tapButton('Pause');
+  const moved = [];
+  for (const [i, p] of spots.entries()) {
+    const now = await seen(p);
+    if (now.length !== 4 || !now.every((q) => planned[i].some((r) => metresApart(q, r) < 0.01))) moved.push(i + 1);
+  }
+  check('in the run each stands exactly where it stood', moved.length === 0, moved.length ? `not at ${moved.join(', ')}` : '');
+  await tapButton('END');
+}
 
 /** One battery with several targets at once: its launchers on the map, in the run and in its panel. */
 async function launchersOfABattery() {
@@ -866,6 +928,7 @@ async function launchersOfABattery() {
   const id = await page.evaluate(() => window.__battery);
   await look({ north: 0, east: 0, height: 60_000, pitch: -90 }, home);
   check('from far away a battery is one symbol', (await standsShown()).length === 0);
+  await placesKnown();
   await look({ north: 0, east: 0, height: 10_500, pitch: -90 }, home);
   const planned = await standsShown();
   check(
@@ -875,6 +938,8 @@ async function launchersOfABattery() {
   );
   await tapPlace(planned[0], 'a launcher of the battery');
   check('a tap on a launcher selects its battery', await state((s, d) => s.selection.value?.type === 'defence' && s.selection.value.id === d, id));
+  await frames(2);
+  check('and outlines its launchers', planned.every((p) => !p.chosen) && (await standsShown()).filter((p) => p.chosen).length === 4);
   const facts = await panel().innerText();
   check('its panel says how many launchers and missiles it has', /Launchers\s+4\b/.test(facts) && /Missiles\s+16 \(4 on each\)/.test(facts));
   await shot('45-launchers-plan');
@@ -2468,6 +2533,7 @@ const PARTS = {
     await report();
     await effects();
     await launchersOfABattery();
+    await launchersAtTheShore();
   },
   numbers,
   fan,

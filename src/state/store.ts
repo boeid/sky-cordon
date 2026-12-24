@@ -38,6 +38,7 @@ import type {
   Simulation,
   StrikeOrder,
 } from '../game';
+import { StandBook } from './standBook';
 import {
   DEFAULT_SETTINGS,
   MAX_INTERVAL_S,
@@ -114,6 +115,8 @@ const DEFENDED_MARGIN_M = 30_000;
 const MAX_COVERAGE_KM = 1000;
 const MAX_COVERAGE_LOAD_KM = 600;
 const MAX_TARGET_HEIGHT_M = 200_000;
+/** After this long a run starts without the finer heights around its batteries, and places their launchers by its own. */
+const PLACES_WAIT_MS = 3000;
 
 const TABLES = { site: 'sites', defence: 'defences', launcher: 'launchers' } as const;
 const DIFFICULTIES: readonly Difficulty[] = ['easy', 'medium', 'hard'];
@@ -253,6 +256,9 @@ export function createStore(deps: StoreDeps): Store {
     scenario,
     (value) => write(STORAGE_KEYS.plan, JSON.stringify(marked(value, value === untouched))) && !deps.storage.temporary,
   );
+
+  const standBook = new StandBook(deps.loadHeightField);
+  effect(() => standBook.follow(scenario.value, catalog.value));
 
   // ---------------------------------------------------------- shared helpers
 
@@ -524,15 +530,20 @@ export function createStore(deps: StoreDeps): Store {
 
   /**
    * Loads terrain and hands it to `use`, unless another scenario action has
-   * overtaken this one in the meantime. False when nothing was done.
+   * overtaken this one in the meantime. `also` is waited for too. False when nothing was done.
    */
-  async function withTerrain(wide: Bounds, near: Bounds | null, use: (terrain: HeightField) => boolean): Promise<boolean> {
+  async function withTerrain(
+    wide: Bounds,
+    near: Bounds | null,
+    use: (terrain: HeightField) => boolean,
+    also?: Promise<void>,
+  ): Promise<boolean> {
     const mine = ++operation;
     const done = working('Loading terrain');
     try {
       let terrain: HeightField;
       try {
-        terrain = await loadTerrain(deps.loadHeightField, wide, near);
+        [terrain] = await Promise.all([loadTerrain(deps.loadHeightField, wide, near), also]);
       } catch {
         if (mine === operation) notify('Could not load the terrain');
         return false;
@@ -860,7 +871,8 @@ export function createStore(deps: StoreDeps): Store {
       const check = checkRunnable(current);
       if (check.message) notify(check.message);
       if (!check.ok) return false;
-      const run = createSimulation(current, terrain, catalog.peek());
+      standBook.fill(terrain);
+      const run = createSimulation(current, terrain, catalog.peek(), standBook.places.peek());
       batch(() => {
         owed = 0;
         owedScale = 1;
@@ -874,7 +886,7 @@ export function createStore(deps: StoreDeps): Store {
         frame.value = frame.peek() + 1;
       });
       return true;
-    });
+    }, standBook.ready(PLACES_WAIT_MS));
   }
 
   function endRun(): void {
@@ -1106,6 +1118,7 @@ export function createStore(deps: StoreDeps): Store {
     reached,
     jumped,
     skipping,
+    stands: standBook.places,
 
     place,
     moveUnit,

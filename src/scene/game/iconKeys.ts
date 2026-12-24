@@ -1,7 +1,9 @@
 /** Which icon is which, and a cache so that each is drawn once. No DOM. */
 import type { DefenceKind, SiteKind, ThreatKind } from '../../game';
 
-export type MarkName = 'highlight' | 'facing' | 'stand' | 'standEmpty' | 'reticle' | 'flash' | 'burst' | 'puff' | 'smoke' | 'scorch';
+/** A battery's launcher, also with nothing left on it, and of the selected battery. */
+export type StandMark = 'stand' | 'standEmpty' | 'standChosen' | 'standChosenEmpty';
+export type MarkName = StandMark | 'highlight' | 'facing' | 'reticle' | 'flash' | 'burst' | 'puff' | 'smoke' | 'scorch';
 
 export type IconId =
   | { type: 'unit'; group: 'site'; kind: SiteKind; dead?: boolean }
@@ -31,6 +33,8 @@ export function iconSize(id: IconId): number {
   if (id.mark === 'facing') return 60;
   // A battery's launcher: a detail next to the units.
   if (id.mark === 'stand' || id.mark === 'standEmpty') return 16;
+  // The same symbol, with room for a line around it.
+  if (id.mark === 'standChosen' || id.mark === 'standChosenEmpty') return 21;
   return id.mark === 'highlight' ? 46 : 32;
 }
 

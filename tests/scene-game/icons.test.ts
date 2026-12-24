@@ -14,7 +14,7 @@ const ids: IconId[] = [
   ...(['ballistic', 'cruise', 'drone', 'rocket', 'interceptor'] as const).map(
     (kind) => ({ type: 'flyer', kind }) as const,
   ),
-  ...(['highlight', 'reticle', 'flash', 'burst', 'puff', 'smoke', 'scorch'] as const).map(
+  ...(['highlight', 'stand', 'standEmpty', 'standChosen', 'standChosenEmpty', 'reticle', 'flash', 'burst', 'puff', 'smoke', 'scorch'] as const).map(
     (mark) => ({ type: 'mark', mark }) as const,
   ),
 ];

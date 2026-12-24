@@ -161,10 +161,15 @@ export class UnitsLayer {
     }
   }
 
-  /** Where the name of a unit is, from the middle of its symbol; null when it is not shown. */
-  nameBox(id: string): NameBox | null {
-    const label = this.units.get(id)?.label;
-    return label?.show ? { top: label.pixelOffset.y, half: nameWidth(label.text) / 2 } : null;
+  /** Where the names on the screen are. */
+  nameBoxes(): NameBox[] {
+    const boxes: NameBox[] = [];
+    for (const unit of this.units.values()) {
+      const { label } = unit;
+      const at = label.show ? this.onScreen(unit) : undefined;
+      if (at) boxes.push({ x: at.x, top: at.y + label.pixelOffset.y, half: nameWidth(label.text) / 2 });
+    }
+    return boxes;
   }
 
   /** Where each unit is on the screen, for taps. */

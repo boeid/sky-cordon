@@ -249,7 +249,15 @@ function idsOf(range: Readonly<TileRange>): TileId[] {
   return ids;
 }
 
-async function defaultBundled(): Promise<TileSetSpec | null> {
+let bundledTerrain: Promise<TileSetSpec | null> | undefined;
+
+/** The description of the bundled terrain, read once. */
+function defaultBundled(): Promise<TileSetSpec | null> {
+  bundledTerrain ??= readBundled();
+  return bundledTerrain;
+}
+
+async function readBundled(): Promise<TileSetSpec | null> {
   try {
     const json = await fetchOptionalJson('terrain/meta.json');
     return json === undefined ? null : parseBundledTerrainMeta(json);

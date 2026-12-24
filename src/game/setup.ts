@@ -4,7 +4,8 @@ import { mulberry32 } from './rng';
 import { STEPS_PER_SECOND } from './rules';
 import { makeFan, sectorOf } from './sector';
 import type { Fan } from './sector';
-import { standPlaces } from './stands';
+import { standPlacesOn } from './stands';
+import type { StandPlaces } from './stands';
 import { onSurface } from './terrain';
 import type { HeightField } from './terrain';
 import type { Catalog, FanNumber, GeoPos, LonLat, MissileSpec, Scenario, StrikeOrder, ThreatKind, ThreatTally, Vec3 } from './types';
@@ -23,9 +24,16 @@ function makeSites(scenario: Scenario, terrain: HeightField, catalog: Catalog): 
 const secondsTo = (step: number, clock: () => number): number => Math.max(0, step - clock()) / STEPS_PER_SECOND;
 
 /** The launchers of a battery at `pos`, whose radar is at `mast`. */
-function makeStands(weapon: MissileSpec, pos: GeoPos, mast: Vec3, mastM: number, terrain: HeightField, clock: () => number): Stand[] {
-  const isLand = (p: LonLat): boolean => terrain.heightAt(p.lon, p.lat) > 0;
-  return standPlaces(pos, weapon.launchers, isLand).map((place, i) => {
+function makeStands(
+  weapon: MissileSpec,
+  places: readonly LonLat[],
+  pos: GeoPos,
+  mast: Vec3,
+  mastM: number,
+  terrain: HeightField,
+  clock: () => number,
+): Stand[] {
+  return places.map((place, i) => {
     const own = place.lon === pos.lon && place.lat === pos.lat;
     const at = own ? pos : onSurface(terrain, place);
     return {
@@ -42,7 +50,12 @@ function makeStands(weapon: MissileSpec, pos: GeoPos, mast: Vec3, mastM: number,
   });
 }
 
-function makeDefences(scenario: Scenario, world: Pick<World, 'catalog' | 'terrain'>, clock: () => number): Defence[] {
+function makeDefences(
+  scenario: Scenario,
+  world: Pick<World, 'catalog' | 'terrain'>,
+  clock: () => number,
+  known: StandPlaces | undefined,
+): Defence[] {
   return scenario.defences.map((d) => {
     const spec = world.catalog.defences[d.kind];
     const pos = onSurface(world.terrain, d.pos);
@@ -51,7 +64,11 @@ function makeDefences(scenario: Scenario, world: Pick<World, 'catalog' | 'terrai
     const second = fanAt(2);
     const mast = toVec(pos.lon, pos.lat, pos.h + spec.mastM);
     const weapon = spec.weapon;
-    const stands = weapon?.type === 'missile' ? makeStands(weapon, pos, mast, spec.mastM, world.terrain, clock) : [];
+    let stands: Stand[] = [];
+    if (weapon?.type === 'missile') {
+      const places = known?.get(d.id) ?? standPlacesOn(world.terrain, d.pos, weapon.launchers);
+      stands = makeStands(weapon, places, pos, mast, spec.mastM, world.terrain, clock);
+    }
     return {
       id: d.id,
       kind: d.kind,
@@ -113,7 +130,7 @@ function emptyTally(): Tally {
   return { threats, interceptors: { fired: 0, hits: 0, misses: 0 }, gun: { bursts: 0, hits: 0 } };
 }
 
-export function createWorld(scenario: Scenario, terrain: HeightField, catalog: Catalog): World {
+export function createWorld(scenario: Scenario, terrain: HeightField, catalog: Catalog, stands?: StandPlaces): World {
   const launchers: Launcher[] = [];
   const orders: OrderRun[] = [];
   for (const l of scenario.launchers) {
@@ -129,7 +146,7 @@ export function createWorld(scenario: Scenario, terrain: HeightField, catalog: C
     nextId: 1,
     finished: false,
     sites: makeSites(scenario, terrain, catalog),
-    defences: makeDefences(scenario, { catalog, terrain }, () => world.step),
+    defences: makeDefences(scenario, { catalog, terrain }, () => world.step, stands),
     launchers,
     orders,
     threats: [],
