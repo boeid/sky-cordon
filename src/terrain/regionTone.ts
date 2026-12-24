@@ -70,10 +70,15 @@ const powers = (exponent: number): Float32Array => table(LAST + 1, (index) => (i
 const TO_SCREEN = powers(1 / (GAMMA * BRIGHTER));
 const MORE_CONTRAST = powers(CONTRAST);
 
-/** Hazy water is bluer than red by 7 or more; rock, sand, roofs and plants are not. */
-const GROUND = table(511, (index) => smoothstep(-7, 3, index - 255));
-/** Clear shallows, by how far green leads red, and bright things keep their colours too. */
-const SHALLOW = table(511, (index) => smoothstep(34, 60, index - 255));
+/*
+ * What is no haze, told by how two channels differ (measured on hazy coasts, islands and lava).
+ * In haze green leads red, by 5 or more even where it is brown with dust. Rock, lava, sand and
+ * roofs are redder than that, clear shallows and reefs far greener.
+ */
+const GROUND = table(511, (index) => smoothstep(-6, -2, index - 255));
+const SHALLOW = table(511, (index) => smoothstep(26, 48, index - 255));
+/** By how far green leads blue: in forest clearly, in haze by 9 at most. */
+const FOREST = table(511, (index) => smoothstep(9, 18, index - 255));
 const TOO_BRIGHT = table(256, (v) => smoothstep(110, 150, v));
 
 /** What is needed at a pixel, in this order. */
@@ -244,10 +249,12 @@ export class RegionTone {
             shown = luma + (shown * gain - luma) * colour;
             const top = red > green ? (red > shown ? red : shown) : green > shown ? green : shown;
             if (top > 1) {
-              // Too bright turns pale, not into another hue.
-              red = 0.25 + (0.75 * red) / top;
-              green = 0.25 + (0.75 * green) / top;
-              shown = 0.25 + (0.75 * shown) / top;
+              // Too bright turns pale, not into another hue: the more so the brighter, up to a quarter white.
+              const white = top < 1.125 ? (top - 1) * 2 : 0.25;
+              const rest = (1 - white) / top;
+              red = white + rest * red;
+              green = white + rest * green;
+              shown = white + rest * shown;
             }
             red = red > 0 ? unGamma[(red * FINE + 0.5) | 0]! : 0;
             green = green > 0 ? unGamma[(green * FINE + 0.5) | 0]! : 0;
@@ -285,11 +292,15 @@ function clearHaze(data: Uint8ClampedArray, width: number, height: number, step:
         const r = data[p]!;
         const g = data[p + 1]!;
         const b = data[p + 2]!;
-        const ground = GROUND[255 + r - b]!;
-        if (ground === 1) continue;
+        let keep = GROUND[255 + r - g]!;
+        if (keep === 1) continue;
+        const forest = FOREST[255 + g - b]!;
+        if (forest > keep) keep = forest;
         const shallow = SHALLOW[255 + g - r]!;
+        if (shallow > keep) keep = shallow;
         const bright = TOO_BRIGHT[(0.2126 * r + 0.7152 * g + 0.0722 * b) | 0]!;
-        const weight = much * (1 - (ground > shallow ? (ground > bright ? ground : bright) : shallow > bright ? shallow : bright));
+        if (bright > keep) keep = bright;
+        const weight = much * (1 - keep);
         data[p] = r + (seaR - r) * weight;
         data[p + 1] = g + (seaG - g) * weight;
         data[p + 2] = b + (seaB - b) * weight;

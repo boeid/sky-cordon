@@ -148,7 +148,35 @@ describe('why a battery is not firing', () => {
     expect(sim.firingState('d')).toMatchObject({ is: 'fan', fan: 2 });
   });
 
-  it('says when no radar has seen the missile yet', () => {
+  it('names the fan before the height and the distance, which change by themselves', () => {
+    const sim = attack([west('longRange')]);
+    sim.advance(200);
+    // Far too high and, at first, too far as well.
+    expect(sim.firingState('d')).toMatchObject({ is: 'high' });
+    sim.switchFan('d', 2);
+    sim.advance(10);
+    expect(sim.threatHeight(sim.threats[0]!.id)).toBeGreaterThan(30_000);
+    expect(sim.firingState('d')).toMatchObject({ is: 'fan', fan: 2 });
+  });
+
+  it('names a missile on its way before one that is just taking off', () => {
+    const s = scenario({
+      sites: [site('s')],
+      defences: [west('highAltitude')],
+      launchers: [
+        launcher('l', 'ballistic', at(500, 270), 's', { count: 1 }),
+        launcher('m', 'ballistic', at(200, 270), 's', { count: 1, startTime: 60 }),
+      ],
+    });
+    const sim = createSimulation(s, flatTerrain(), DEFAULT_CATALOG);
+    sim.advance(62);
+    const [first, second] = sim.threats;
+    // The second one is nearer, but not yet as high as this battery starts.
+    expect(sim.threatHeight(second!.id)).toBeLessThan(20_000);
+    expect(sim.firingState('d')).toMatchObject({ threatId: first!.id });
+  });
+
+  it('says when no radar sees the missile', () => {
     // A ridge between the battery and a low flyer well inside its range.
     const ridge = ridgeTerrain({ lon: at(12, 270).lon, heightM: 1500, halfWidthM: 4000 });
     const sim = attack([west('mediumRange')], { kind: 'cruise', km: 35 }, DEFAULT_CATALOG, ridge);

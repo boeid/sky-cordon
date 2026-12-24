@@ -45,8 +45,13 @@ describe('a selected interceptor', () => {
   it('is let go of when a new order takes another course before its launch', async () => {
     const { store, chosen, battery, inTheAir } = await firing();
     store.select(chosen);
-    // An order while it is up changes nothing about which one it is.
+    // An order while it is up changes nothing about which one it is, also after going back a little.
+    store.advance(2);
+    store.rewind(1);
+    expect(inTheAir()).toBe(true);
+    const reached = store.reached.value;
     store.setDefenceMode(battery, 'hold');
+    expect(store.reached.value).toBeLessThan(reached);
     expect(store.selection.value).toEqual(chosen);
 
     store.seek(0);
@@ -93,9 +98,12 @@ describe('a selected threat', () => {
 
   it('stays selected through an order while it is in the air', async () => {
     const { store, chosen, battery } = await secondDrone();
-    store.advance(1);
+    store.advance(2);
     store.rewind(1);
+    expect(store.sim.value!.threats.some((t) => t.id === chosen.id)).toBe(true);
+    const reached = store.reached.value;
     store.setDefenceMode(battery, 'hold');
+    expect(store.reached.value).toBeLessThan(reached);
     expect(store.selection.value).toEqual(chosen);
   });
 });

@@ -60,6 +60,9 @@ SKIPPED_ROWS, ROWS = 21, 768  # of cells: the result reaches from 75 N to 60 S
 GAMMA = 2.2
 BASE_GAMMA = 1.2  # the bundled map is drawn about this much lighter
 SAND_KM = 20  # over which distance the numbers of a desert are averaged
+# West, east, south, north of regions left as they are. In the red centre of Australia only some pale
+# dunes are over-exposed, and the bundled map shows them much duller than the service their surroundings.
+LEFT_ALONE = [(112, 154, -39, -11)]
 
 
 def smoothstep(edge0, edge1, value):
@@ -104,11 +107,14 @@ def read_row(job):
     r, g, b = np.moveaxis(seen, -1, 0)
     base_r, base_g, base_b = np.moveaxis(base, -1, 0)
 
-    # Over-exposed ground: red and green are at the maximum or near it, and it is no shadow or water.
+    # Over-exposed ground: red and green are at the maximum or near it, it is no shadow or water, and the
+    # bundled map has the colour of sand there. Clouds, snow and the pale shores of dry lakes are as bright.
     burnt = (
         smoothstep(0.84 * 255, 0.95 * 255, r)
         * smoothstep(0.66 * 255, 0.84 * 255, g)
         * smoothstep(0.30 * 255, 0.45 * 255, b)
+        * smoothstep(0, 12, base_r - base_g)
+        * smoothstep(8, 20, base_g - base_b)
     )
     land = 1 - smoothstep(5.1, 25.5, b - r) * (1 - smoothstep(0.35 * 255, 0.6 * 255, r))
     colour = (base / 255) ** (GAMMA / BASE_GAMMA)  # as drawn, in amounts of light
@@ -121,8 +127,9 @@ def read_row(job):
     # those one colour), nor ground, clear shallows or cloud: the tests of `clearHaze` in regionTone.ts.
     haze = (
         (1 - smoothstep(70, 45, bright) * smoothstep(8, 18, blue_lead))
-        * (1 - smoothstep(-7, 3, r - b))
-        * (1 - smoothstep(34, 60, g - r))
+        * (1 - smoothstep(-6, -2, r - g))
+        * (1 - smoothstep(26, 48, g - r))
+        * (1 - smoothstep(9, 18, g - b))
         * (1 - smoothstep(110, 150, bright))
     )
     return (
@@ -227,6 +234,9 @@ def main():
     shown = np.clip(ground, 0, 1) ** (1 / GAMMA)
     # Snow and ice are over-exposed too, but white is their colour; and there are no deserts beyond 50 degrees.
     weight = weight * (1 - smoothstep(0.72, 0.86, shown[..., 2])) * (1 - smoothstep(48, 54, np.abs(lats)))[:, None]
+    lons = (np.arange(weight.shape[1]) + 0.5) * CELL * PIXEL - 180
+    for west, east, south, north in LEFT_ALONE:
+        weight[np.ix_((lats > south) & (lats < north), (lons > west) & (lons < east))] = 0
     # No edge where the map ends.
     hazy = hazy * (1 - smoothstep(71, 74.5, lats))[:, None] * smoothstep(-59.5, -57, lats)[:, None]
     weight[weight < 0.012] = 0

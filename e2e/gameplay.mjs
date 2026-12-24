@@ -2013,7 +2013,7 @@ const WATER = { near: { lon: 144.95, lat: -42.6 }, far: { lon: 143.9, lat: -42.9
 
 /** Over the Gulf: bright desert, sea close to the hazy coast of Qatar, and open sea. */
 const DESERT = { lon: 51.6, lat: 25.3, height: 700_000, heading: 0, pitch: -90, roll: 0 };
-const DESERT_SPOTS = { sand: { lon: 50.2, lat: 24.6 }, haze: { lon: 52.1, lat: 25.7 }, sea: { lon: 52.7, lat: 26.3 } };
+const DESERT_SPOTS = { sand: { lon: 50.2, lat: 24.6 }, haze: { lon: 51.85, lat: 25.5 }, sea: { lon: 52.7, lat: 26.3 } };
 
 /** The colour of the map at each place, and whether nothing lies over it there. */
 async function coloursAt(view, picture, name, places) {

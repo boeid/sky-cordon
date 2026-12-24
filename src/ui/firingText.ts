@@ -57,7 +57,8 @@ function reason(state: FiringState, gun: boolean, short: boolean): string | null
     case 'fan':
       return short ? `Next one is outside Fan ${state.fan}.` : `${who} is outside Fan ${state.fan}.`;
     case 'unseen':
-      return short ? 'Next one is not seen yet.' : `${who} not seen by any radar yet.`;
+      // It may have been seen before and lost again.
+      return short ? 'Next one is not seen now.' : `${who} not seen by any radar now.`;
   }
 }
 

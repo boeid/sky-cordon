@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { FromWorker, ToWorker } from '../src/scene/retouch';
-import { createRetoucher, START_LIMIT_MS, type RetoucherParts, type WorkerLike } from '../src/scene/retoucher';
+import { createRetoucher, LOOK_MS, SILENT_LOOKS, START_LIMIT_MS, type RetoucherParts, type WorkerLike } from '../src/scene/retoucher';
 
 const LOOK = { gamma: 1.3, saturation: 1.2 };
 const MAP = new Blob(['map']);
@@ -116,6 +116,49 @@ describe('createRetoucher', () => {
     await expect(open).resolves.toBe(byPage);
     await expect(retoucher.retouch(PICTURE, TILE)).resolves.toBe(byPage);
     expect(worker.got.filter((m) => m.type === 'picture')).toHaveLength(1);
+  });
+
+  /** Lets the time of the one timer there is pass. */
+  const pass = (timers: { run: () => void; ms: number }[]): void => {
+    expect(timers.map((t) => t.ms)).toEqual([LOOK_MS]);
+    timers.shift()!.run();
+  };
+
+  it('gives up a worker that has gone silent, and does its pictures itself', async () => {
+    const { worker, timers, retoucher } = harness();
+    await settle();
+    worker.say({ type: 'ready' });
+    const open = [retoucher.retouch(PICTURE, TILE), retoucher.retouch(PICTURE, TILE)];
+    for (let i = 0; i < SILENT_LOOKS; i++) {
+      expect(worker.terminated).toBe(false);
+      pass(timers);
+    }
+    expect(worker.terminated).toBe(true);
+    expect(timers).toEqual([]);
+    await expect(Promise.all(open)).resolves.toEqual([byPage, byPage]);
+    // An answer that comes after all does no harm.
+    worker.say({ type: 'done', id: 0, picture: byWorker });
+  });
+
+  it('has patience with a worker that is only slow, and leaves an idle one alone', async () => {
+    const { worker, timers, retoucher } = harness();
+    await settle();
+    worker.say({ type: 'ready' });
+    expect(timers).toEqual([]);
+    const pictures = Array.from({ length: 6 }, () => retoucher.retouch(PICTURE, TILE));
+    for (let id = 0; id < pictures.length; id++) {
+      for (let i = 1; i < SILENT_LOOKS; i++) pass(timers);
+      worker.say({ type: 'done', id, picture: byWorker });
+    }
+    await expect(Promise.all(pictures)).resolves.toEqual(Array(6).fill(byWorker));
+    pass(timers);
+    // Nothing left to wait for: no more looks, and the next picture starts counting anew.
+    expect(timers).toEqual([]);
+    const next = retoucher.retouch(PICTURE, TILE);
+    for (let i = 1; i < SILENT_LOOKS; i++) pass(timers);
+    expect(worker.terminated).toBe(false);
+    worker.say({ type: 'done', id: 6, picture: byWorker });
+    await expect(next).resolves.toBe(byWorker);
   });
 
   it('works without the map: the pictures then keep their own colours', async () => {

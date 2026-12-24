@@ -13,7 +13,7 @@ describe('the line about what a battery is doing', () => {
     expect(line({ is: 'low', ...missile, heightKm: 12.4, limitKm: 20 })).toEqual(['Ballistic missile 12 km up: too low, this battery starts at 20 km.']);
     expect(line({ is: 'low', threatId: 2, kind: 'cruise', heightKm: 0.02, limitKm: 0.05 })).toEqual(['Cruise missile is too low for this battery.']);
     expect(line({ is: 'fan', ...missile, fan: 1 })).toEqual(['Ballistic missile is outside Fan 1.']);
-    expect(line({ is: 'unseen', ...missile })).toEqual(['Ballistic missile not seen by any radar yet.']);
+    expect(line({ is: 'unseen', ...missile })).toEqual(['Ballistic missile not seen by any radar now.']);
     expect(line({ is: 'taken', ...missile })).toEqual(['Another battery has taken it.']);
     expect(line({ is: 'channels', ...missile })).toEqual(['All channels busy.']);
     expect(line({ is: 'reloading', ...missile, seconds: 2.4 })).toEqual(['Reloading: 3 s.']);

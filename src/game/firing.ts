@@ -11,15 +11,18 @@ import type { Defence, Threat, World } from './world';
 
 type Block = 'taken' | 'high' | 'low' | 'far' | 'fan' | 'unseen';
 
-/** All that stands between the weapon and the threat, in the order the player is told. */
+/**
+ * All that stands between the weapon and the threat, in the order the player is told. The fan comes
+ * before the height and the distance: those change by themselves, the fan only if the player changes it.
+ */
 function blocks(world: World, d: Defence, weapon: MissileSpec | GunSpec, threat: Threat): Block[] {
   const found: Block[] = [];
   // Guns do not share: they shoot at what an interceptor is already going for.
   if (weapon.type === 'missile' && covered(threat)) found.push('taken');
+  if (!looksAt(world, d, threat.vec)) found.push('fan');
   const height = heightFault(weapon, heightAbove(world, threat));
   if (height) found.push(height);
   if (tooFar(d, weapon, threat)) found.push('far');
-  if (!looksAt(world, d, threat.vec)) found.push('fan');
   if (!threat.seen) found.push('unseen');
   return found;
 }

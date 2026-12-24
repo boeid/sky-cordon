@@ -1,9 +1,8 @@
-import { openSync, readSync, closeSync } from 'node:fs';
-
 import { describe, expect, it } from 'vitest';
 
 import { STREAMED_SEA } from '../src/terrain/imageryPixels';
 import { RegionTone, TONE_MAP, type LayerLook, type TileIndex } from '../src/terrain/regionTone';
+import { readPng } from './helpers/png';
 
 type Rgb = readonly [number, number, number];
 
@@ -22,15 +21,16 @@ interface Region {
 const SAND: Rgb = [206, 178, 138];
 const SAND_BLUE = 190;
 
-/** A map of the world that says the same everywhere, or by longitude. Like the real one it has no colours far from any sand. */
-function toneMap(region: Region | ((lon: number) => Region), look = LOOK): RegionTone {
-  const { columns, rows, west, cellDeg } = TONE_MAP;
-  const at = (column: number): Region => (typeof region === 'function' ? region(west + (column + 0.5) * cellDeg) : region);
+/** A map of the world that says the same everywhere, or by place. Like the real one it has no colours far from any sand. */
+function toneMap(region: Region | ((lon: number, lat: number) => Region), look = LOOK): RegionTone {
+  const { columns, rows, west, north, cellDeg } = TONE_MAP;
+  const at = (column: number, row: number): Region =>
+    typeof region === 'function' ? region(west + (column + 0.5) * cellDeg, north - (row + 0.5) * cellDeg) : region;
   const data = new Uint8ClampedArray(columns * rows * 2 * 4);
   for (let row = 0; row < rows; row++) {
     for (let column = 0; column < columns; column++) {
-      const { sand = 0, haze = 0 } = at(column);
-      const near = [-4, 0, 4].some((side) => (at(column + side).sand ?? 0) > 0);
+      const { sand = 0, haze = 0 } = at(column, row);
+      const near = [-4, 0, 4].some((side) => (at(column + side, row).sand ?? 0) > 0);
       const p = (row * columns + column) * 4;
       data.set(near ? [...SAND, 255] : [0, 0, 0, 255], p);
       data.set([near ? SAND_BLUE : 0, sand * 255, haze * 255, 255], p + rows * columns * 4);
@@ -39,8 +39,13 @@ function toneMap(region: Region | ((lon: number) => Region), look = LOOK): Regio
   return new RegionTone({ width: columns, height: 2 * rows, data }, look);
 }
 
-/** A tile over Arabia: 40 km wide. */
-const TILE: TileIndex = { x: 1312, y: 368, level: 9 };
+/** The tile at a place. */
+function tileAt(lon: number, lat: number, level = 10): TileIndex {
+  const size = 180 / 2 ** level;
+  return { x: Math.floor((lon + 180) / size), y: Math.floor((90 - lat) / size), level };
+}
+/** Over Arabia, 20 km wide. */
+const TILE = tileAt(50.7, 25.2);
 const SIZE = 64;
 
 function tileOf(colour: Rgb): Uint8ClampedArray {
@@ -113,13 +118,14 @@ describe('RegionTone over hazy sea', () => {
   const hazy = toneMap({ haze: 1 });
 
   it('turns haze into the colour of the open sea', () => {
-    for (const colour of [[62, 74, 80], [84, 92, 96]] as const) expect(repaired(hazy, colour)).toEqual([...STREAMED_SEA]);
+    // The last one is brown with dust.
+    for (const colour of [[62, 74, 80], [84, 92, 96], [98, 108, 102]] as const) expect(repaired(hazy, colour)).toEqual([...STREAMED_SEA]);
   });
 
   it('leaves islands, roofs and clear shallows as they are', () => {
-    for (const colour of [[190, 170, 130], [80, 80, 74], [35, 60, 32], [235, 238, 240], [30, 95, 100]] as const) {
-      expect(repaired(hazy, colour)).toEqual([...colour]);
-    }
+    // Sand, rock, bluish lava, plants, forest that is bluer than red, a white roof, shallows, a reef.
+    const kept = [[190, 170, 130], [80, 80, 74], [37, 37, 45], [35, 60, 32], [37, 70, 51], [235, 238, 240], [30, 95, 100], [26, 78, 92]] as const;
+    for (const colour of kept) expect(repaired(hazy, colour)).toEqual([...colour]);
   });
 });
 
@@ -130,10 +136,19 @@ describe('RegionTone between regions', () => {
 
   it('changes nothing beyond the map', () => {
     const everywhere = toneMap({ sand: 1, haze: 1 });
-    const north: TileIndex = { x: 1312, y: 20, level: 9 }; // 83 N
-    const south: TileIndex = { x: 1312, y: 450, level: 9 }; // 68 S
-    expect(repaired(everywhere, [255, 255, 190], north)).toEqual([255, 255, 190]);
-    expect(repaired(everywhere, [70, 80, 85], south)).toEqual([70, 80, 85]);
+    expect(repaired(everywhere, [255, 255, 190], tileAt(50, 83))).toEqual([255, 255, 190]);
+    expect(repaired(everywhere, [70, 80, 85], tileAt(50, -68))).toEqual([70, 80, 85]);
+  });
+
+  it('reads the map the right way up and round', () => {
+    const quarter = toneMap((lon, lat) => ({ haze: lon > 40 && lat > 20 ? 1 : 0 }));
+    const cleared = (lon: number, lat: number): boolean => repaired(quarter, [70, 80, 85], tileAt(lon, lat))[0] === STREAMED_SEA[0];
+    expect([cleared(41, 21), cleared(39, 21), cleared(41, 19), cleared(-41, 21), cleared(41, -21)]).toEqual([true, false, false, false, false]);
+    // One tile with the corner of that quarter in its middle: only its north-eastern part is cleared.
+    const data = tileOf([70, 80, 85]);
+    quarter.repair(data, SIZE, SIZE, tileAt(40, 20, 4));
+    const corners = [[2, 2], [SIZE - 3, 2], [2, SIZE - 3], [SIZE - 3, SIZE - 3]] as const;
+    expect(corners.map(([x, y]) => pixel(data, x, y)[0] === STREAMED_SEA[0])).toEqual([false, true, false, false]);
   });
 
   it('fades evenly, also from one tile to the next', () => {
@@ -145,7 +160,7 @@ describe('RegionTone between regions', () => {
       const row: Rgb[] = [];
       for (let x = Math.floor((49.8 + 180) / size); x * size - 180 < 52.3; x++) {
         const data = tileOf(colour);
-        ramp.repair(data, SIZE, SIZE, { x, y: 368, level });
+        ramp.repair(data, SIZE, SIZE, { x, y: 184, level });
         for (let i = 0; i < SIZE; i++) row.push(pixel(data, i, 20));
       }
       const last = row.at(-1)!;
@@ -182,19 +197,79 @@ describe('RegionTone between regions', () => {
   });
 
   it('knows no edge at the date line', () => {
-    const everywhere = toneMap({ haze: 1 });
-    expect(repaired(everywhere, [70, 80, 85], { x: 0, y: 200, level: 9 })).toEqual([...STREAMED_SEA]);
-    expect(repaired(everywhere, [70, 80, 85], { x: 1023, y: 200, level: 9 })).toEqual([...STREAMED_SEA]);
+    // Haze up to the line from the west: it fades out on the other side of it, not at it.
+    const west = toneMap((lon) => ({ haze: lon > 179 ? 1 : 0 }));
+    const [left, right] = [tileOf([70, 80, 85]), tileOf([70, 80, 85])];
+    west.repair(left, SIZE, SIZE, { x: 1023, y: 200, level: 9 });
+    west.repair(right, SIZE, SIZE, { x: 0, y: 200, level: 9 });
+    const [before, after] = [pixel(left, SIZE - 1, 20)[0], pixel(right, 0, 20)[0]];
+    expect(Math.abs(before - after)).toBeLessThanOrEqual(2);
+    expect(after).toBeLessThan(60);
+    expect(pixel(right, SIZE - 1, 20)[0]).toBe(70);
   });
 });
 
 describe('the tone map that ships with the game', () => {
-  it('has the size the code expects, and any other is refused', () => {
-    const header = Buffer.alloc(24);
-    const file = openSync(new URL('../public/basemap/tone.png', import.meta.url), 'r');
-    readSync(file, header, 0, 24, 0);
-    closeSync(file);
-    expect([header.readUInt32BE(16), header.readUInt32BE(20)]).toEqual([TONE_MAP.columns, 2 * TONE_MAP.rows]);
+  const map = readPng(new URL('../public/basemap/tone.png', import.meta.url));
+  const shipped = new RegionTone(map, LOOK);
+  const BURNT: Rgb = [255, 255, 190];
+  const HAZE: Rgb = [70, 80, 85];
+
+  it('gives the deserts their colour back', () => {
+    const deserts = { Riyadh: [46.7, 24.5], Doha: [51.2, 25.2], Sahara: [5, 25], 'west of the Nile': [30.3, 29.2], Taklamakan: [83, 39] } as const;
+    for (const [name, [lon, lat]] of Object.entries(deserts)) {
+      const [r, g, b] = shown(repaired(shipped, BURNT, tileAt(lon, lat)));
+      expect(r - g, name).toBeGreaterThan(8);
+      expect(g - b, name).toBeGreaterThan(15);
+      expect(g, name).toBeLessThan(230);
+    }
+  });
+
+  it('draws no edges into even ground, however bright', () => {
+    for (const [lon, lat] of [[-15.9, 18], [8.5, 30], [50, 21], [46.7, 24.5]] as const) {
+      const data = tileOf(BURNT);
+      shipped.repair(data, SIZE, SIZE, tileAt(lon, lat, 7));
+      for (let y = 1; y < SIZE; y++) {
+        for (let x = 1; x < SIZE; x++) {
+          const [now, left, above] = [pixel(data, x, y), pixel(data, x - 1, y), pixel(data, x, y - 1)];
+          const step = Math.max(...[0, 1, 2].map((c) => Math.max(Math.abs(now[c]! - left[c]!), Math.abs(now[c]! - above[c]!))));
+          expect(step, `at ${x}, ${y} near ${lon}, ${lat}`).toBeLessThan(9);
+        }
+      }
+    }
+  });
+
+  it('leaves clouds, snow, pale shores and everything green as it is', () => {
+    const others = {
+      'cloud over southern China': [107, 26.4],
+      'cloud over Yunnan': [98.7, 27.33],
+      'the Aral Sea': [59.3, 45],
+      'the red centre of Australia': [138, -27],
+      Paris: [2.3, 48.9],
+      Amazon: [-62, -5],
+      Greenland: [-40, 72],
+    } as const;
+    for (const [name, [lon, lat]] of Object.entries(others)) {
+      const now = repaired(shipped, BURNT, tileAt(lon, lat));
+      // The Aral Sea has a desert next to it: a trace of its repair is fine.
+      for (const channel of [0, 1, 2] as const) expect(Math.abs(now[channel] - BURNT[channel]), name).toBeLessThan(15);
+    }
+  });
+
+  it('clears the haze off dusty coasts, and nothing near land or in the open ocean', () => {
+    const hazy = { 'east of Qatar': [52.3, 25.7], 'off Mauritania': [-17.6, 20.2], 'off Dubai': [54.6, 25.4] } as const;
+    for (const [name, [lon, lat]] of Object.entries(hazy)) expect(repaired(shipped, HAZE, tileAt(lon, lat)), name).toEqual([...STREAMED_SEA]);
+    const clear = { 'in Doha': [51.5, 25.3], 'in the Pacific': [-125, -25], 'in the Alps': [10, 46.5] } as const;
+    for (const [name, [lon, lat]] of Object.entries(clear)) {
+      const [r, , b] = repaired(shipped, HAZE, tileAt(lon, lat));
+      expect(b - r, name).toBeLessThan(30);
+    }
+    // The bundled map does not know this island, so its place counts as hazy sea: the forest speaks for itself.
+    expect(repaired(shipped, [37, 70, 51], tileAt(55.73, -4.33)), 'on Praslin').toEqual([37, 70, 51]);
+  });
+
+  it('is refused when it is not the size the code expects', () => {
+    expect([map.width, map.height]).toEqual([TONE_MAP.columns, 2 * TONE_MAP.rows]);
     expect(() => new RegionTone({ width: 4, height: 4, data: new Uint8ClampedArray(64) }, LOOK)).toThrow(/tone map/);
   });
 });

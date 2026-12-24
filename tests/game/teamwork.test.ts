@@ -137,4 +137,21 @@ describe('a threat the player gives priority', () => {
     sim.advance(0.5);
     expect(sim.interceptors.map((i) => i.defenceId).sort()).toEqual(['back', 'front']);
   });
+
+  it('counts the one that is on its way when the priority comes late', () => {
+    const s = scenario({
+      sites: [site('s')],
+      defences: [1, 2, 3].map((km) => defence(`m${km}`, 'mediumRange', at(km, 270))),
+      launchers: [launcher('l', 'cruise', at(60, 270), 's')],
+    });
+    const sim = createSimulation(s, flatTerrain());
+    while (sim.interceptors.length === 0) sim.advance(0.25);
+    // Until the other two batteries can reach it as well.
+    sim.advance(12);
+    expect(sim.threats[0]!.assigned).toBe(1);
+    sim.setPriority(sim.threats[0]!.id, true);
+    sim.advance(0.5);
+    expect(sim.threats[0]!.assigned).toBe(2);
+    expect(sim.interceptors).toHaveLength(2);
+  });
 });
