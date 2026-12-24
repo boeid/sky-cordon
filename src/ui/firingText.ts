@@ -4,12 +4,6 @@ import { secondsLeft } from './fans';
 import { formatNumber } from './format';
 import { THREAT_NAMES } from './labels';
 
-/** A height for the panel of a threat: whole kilometres, one decimal near the ground. */
-export function heightText(metres: number): string {
-  const km = metres / 1000;
-  return `${formatNumber(km, km < 9.95 ? 1 : 0)} km`;
-}
-
 /** Whole kilometres, rounded so that the number never reads as within the limit it is past. */
 const over = (km: number, limit: number): number => Math.max(Math.round(km), Math.floor(limit) + 1);
 const under = (km: number, limit: number): number => Math.min(Math.round(km), Math.ceil(limit) - 1);

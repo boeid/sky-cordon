@@ -8,9 +8,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { SimEvent, Simulation } from '../../src/game';
 import { EffectsLayer } from '../../src/scene/game/effects';
-import { FlyingLayer } from '../../src/scene/game/flying';
+import { FlyingLayer, TAP_BIAS } from '../../src/scene/game/flying';
 import type { Kit } from '../../src/scene/game/kit';
 import { TimedMarks } from '../../src/scene/game/marks';
+import { hitRadius, pickNearest } from '../../src/scene/game/pick';
 
 // Cesium looks these DOM classes up when it sorts a line's material values; Node has none of them.
 for (const name of ['HTMLCanvasElement', 'HTMLImageElement', 'ImageBitmap', 'OffscreenCanvas', 'HTMLVideoElement']) {
@@ -170,7 +171,7 @@ describe('flying objects across a jump', () => {
     const trails = () => shown(PolylineCollection);
     // The trail and the line down to the ground.
     expect(trails()).toBe(2);
-    expect(flying.tracked(1)).not.toBeNull();
+    expect(flying.tracked({ type: 'threat', id: 1 })).not.toBeNull();
     expect(shown(PointPrimitiveCollection)).toBe(1);
 
     // A short hop forward, within what the trail would otherwise join up.
@@ -186,8 +187,89 @@ describe('flying objects across a jump', () => {
     run.threats.length = 0;
     run.debris.length = 0;
     flying.update(sim, { type: 'threat', id: 1 }, 7000);
-    expect(flying.tracked(1)).toBeNull();
+    expect(flying.tracked({ type: 'threat', id: 1 })).toBeNull();
     expect([trails(), shown(PointPrimitiveCollection)]).toEqual([0, 0]);
     expect([...flying.candidates()]).toEqual([]);
+  });
+});
+
+describe('a selected interceptor', () => {
+  const object = (id: number, lon: number, h: number) => ({
+    id,
+    pos: { lon, lat: 0, h },
+    headingDeg: 0,
+    pitchDeg: 90,
+    seen: true,
+    targetId: 'x',
+  });
+  const threat = { ...object(1, 0.2, 3000), kind: 'drone' as const };
+  const shot = { ...object(2, 0, 200), kind: 'gun' as const, threatId: 1 };
+  const run = { time: 0, threats: [threat], interceptors: [shot], debris: [], sites: [], defences: [] };
+  const sim = run as unknown as Simulation;
+
+  /** The marks on screen, by where they are: they are in the layer's first collection of billboards. */
+  const marks = (added: unknown[]) => {
+    const list = added.find((c) => c instanceof BillboardCollection) as BillboardCollection;
+    return Array.from({ length: list.length }, (_, i) => list.get(i)).map((mark) => (mark.show ? mark.position : null));
+  };
+
+  it('is ringed, has the sight on its threat in the air, and tells the camera to look there', () => {
+    const { kit, added } = fakeKit();
+    const flying = new FlyingLayer(kit);
+    flying.update(sim, { type: 'interceptor', id: 2 }, 0);
+    const own = flying.tracked({ type: 'interceptor', id: 2 })!;
+    const prey = flying.tracked({ type: 'threat', id: 1 })!;
+    expect(own.kind).toBe('interceptor');
+    // Climbing straight up it has no heading of its own: the camera looks east, at the threat.
+    expect(own.headingDeg).toBeCloseTo(90, 3);
+    // The ring, the sight on the ground, the sight in the air.
+    const [ring, ground, sight] = marks(added);
+    expect(ring).toEqual(own.position);
+    expect(ground).toBeNull();
+    expect(sight).toEqual(prey.position);
+
+    // The threat is gone a moment before the interceptor: no sight is left hanging.
+    run.threats.length = 0;
+    flying.update(sim, { type: 'interceptor', id: 2 }, 100);
+    expect(marks(added)[2]).toBeNull();
+    run.threats.push(threat);
+
+    run.interceptors.length = 0;
+    flying.update(sim, { type: 'interceptor', id: 2 }, 200);
+    expect(marks(added)).toEqual([null, null, null]);
+    expect(flying.tracked({ type: 'interceptor', id: 2 })).toBeNull();
+    run.interceptors.push(shot);
+  });
+
+  it('is tracked only under its own type', () => {
+    const { kit } = fakeKit();
+    const flying = new FlyingLayer(kit);
+    flying.update(sim, null, 0);
+    expect(flying.tracked(null)).toBeNull();
+    expect(flying.tracked({ type: 'threat', id: 2 })).toBeNull();
+    expect(flying.tracked({ type: 'interceptor', id: 1 })).toBeNull();
+    expect(flying.tracked({ type: 'site', id: 's1' })).toBeNull();
+  });
+
+  it('gives way to a threat or a unit close to it, under a finger', () => {
+    const at = <T>(item: T, x: number, bias: number) => ({ item, x, y: 0, bias });
+    const tap = (threatAt: number, shotAt: number) =>
+      pickNearest(
+        [at('interceptor', shotAt, TAP_BIAS.interceptor), at('threat', threatAt, TAP_BIAS.threat)],
+        0,
+        0,
+        hitRadius('touch'),
+      );
+    // Right on the interceptor, its threat some way off but within reach of the finger.
+    expect(tap(23, 0)).toBe('threat');
+    expect(tap(27, 4)).toBe('threat');
+    // Far enough apart to tell them.
+    expect(tap(29, 0)).toBe('interceptor');
+    expect(tap(60, 20)).toBe('interceptor');
+    // A unit, such as the battery it has just left.
+    const unit = (x: number) =>
+      pickNearest([at('unit', x, 0), at('interceptor', 0, TAP_BIAS.interceptor)], 0, 0, hitRadius('touch'));
+    expect(unit(10)).toBe('unit');
+    expect(unit(20)).toBe('interceptor');
   });
 });

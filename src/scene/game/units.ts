@@ -14,6 +14,7 @@ import {
 import type { Billboard, Label } from 'cesium';
 
 import type { Catalog, LonLat, Scenario } from '../../game';
+import { isFlying } from '../../state/types';
 import type { Selection } from '../../state/types';
 import type { Hit } from './actions';
 import { declutter } from './declutter';
@@ -124,7 +125,7 @@ export class UnitsLayer {
     }
     this.showLabels = state.labels;
     const selection = state.selection;
-    this.selectedId = selection && selection.type !== 'threat' ? String(selection.id) : null;
+    this.selectedId = selection && !isFlying(selection) ? String(selection.id) : null;
     const chosen = this.selectedId === null ? undefined : this.units.get(this.selectedId);
     if (chosen) this.highlight.position = chosen.base;
     this.lastDeclutter = 0;

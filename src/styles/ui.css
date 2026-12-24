@@ -497,8 +497,15 @@
   justify-content: center;
 }
 
+/* In a run: above both rows of what is in the air, between the event list and what stands on the right. */
 .sc-phase-run .sc-toast-area {
-  bottom: calc(var(--bottom) + 60px);
+  left: calc(var(--left) + 202px);
+  right: calc(var(--right) + var(--taken, 0px));
+  bottom: calc(var(--bottom) + 108px);
+}
+
+.sc-phase-run .sc-toast {
+  max-width: min(440px, 100%);
 }
 
 /* The report's buttons are along the bottom. */
@@ -1052,6 +1059,13 @@
   border-color: var(--red);
 }
 
+/* On a small phone the open timeline leaves less room above the rows along the bottom. */
+@media (max-height: 399px) {
+  .sc-timeline-open .sc-feed li:nth-last-child(n + 4) {
+    display: none;
+  }
+}
+
 /* Two names to a line of help: it may take a second one. */
 .sc-feed li.sc-feed-help {
   border-color: #5dffc4;
@@ -1122,6 +1136,48 @@
   font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+/*
+ * The interceptors, a row above the threats. It stays there when that row is empty, and ends
+ * where the panel or the fan buttons begin, so that they keep their height.
+ */
+.sc-strip-blue {
+  bottom: calc(var(--bottom) + 54px);
+  max-width: calc(100% - var(--left) - var(--right) - var(--taken, 0px));
+}
+
+/* The room on the right that is taken, for this row and for the notices. */
+.sc-fans ~ .sc-strip-blue,
+.sc-fans ~ .sc-toast-area {
+  --taken: 124px;
+}
+
+.sc-inspector ~ .sc-strip-blue,
+.sc-inspector ~ .sc-toast-area {
+  --taken: calc(var(--inspector) + 6px);
+}
+
+.sc-fans-beside ~ .sc-strip-blue,
+.sc-fans-beside ~ .sc-toast-area {
+  --taken: calc(var(--inspector) + 130px);
+}
+
+.sc-btn.sc-card {
+  --accent: var(--blue);
+  justify-content: flex-start;
+  width: 108px;
+  height: 44px;
+  padding: 0 7px;
+  /* A blue ground, unlike a threat's: whose row is whose shows at a glance. */
+  background: rgba(16, 52, 88, 0.95);
+  border-color: rgba(63, 169, 255, 0.55);
+  border-top: 3px solid var(--blue);
+}
+
+.sc-btn.sc-card.sc-on {
+  background: #1d6196;
+  border-color: #fff;
 }
 
 .sc-more {

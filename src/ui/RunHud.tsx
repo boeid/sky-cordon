@@ -1,13 +1,14 @@
-/** What is going on during a run: counts, the event feed and the strip of flying threats. */
+/** What is going on during a run: counts, the event feed and the rows of what is in the air. */
 import type { Store } from '../state/types';
 import { feedEntries } from './eventText';
 import { formatTimeLeft } from './format';
 import { useRunFrame } from './hooks';
-import { ThreatIcon } from './icons';
-import { THREAT_NAMES, unitLabel } from './labels';
+import { ThreatIcon, UnitIcon } from './icons';
+import { THREAT_NAMES, THREAT_SHORT, unitLabel } from './labels';
+import { soonest } from './rows';
 
 const FEED_LINES = 4;
-/** More chips than this are summed up, to keep a phone responsive. */
+/** More chips or cards than this are summed up, to keep a phone responsive. */
 const MAX_CHIPS = 24;
 
 export function RunStatus({ store }: { store: Store }) {
@@ -57,10 +58,10 @@ export function ThreatStrip({ store }: { store: Store }) {
   const scenario = store.scenario.value;
   const catalog = store.catalog.value;
   if (!sim || sim.threats.length === 0) return null;
-  const sorted = [...sim.threats].sort((a, b) => a.timeToImpact - b.timeToImpact || a.id - b.id);
+  const { shown, more } = soonest(sim.threats, (t) => t.timeToImpact, MAX_CHIPS);
   return (
     <div class="sc-strip" aria-label="Flying threats">
-      {sorted.slice(0, MAX_CHIPS).map((t) => {
+      {shown.map((t) => {
         const chosen = selection?.type === 'threat' && selection.id === t.id;
         const target = unitLabel(scenario, catalog, t.targetId);
         return (
@@ -80,7 +81,43 @@ export function ThreatStrip({ store }: { store: Store }) {
           </button>
         );
       })}
-      {sorted.length > MAX_CHIPS && <span class="sc-more">+{sorted.length - MAX_CHIPS} more</span>}
+      {more > 0 && <span class="sc-more">+{more} more</span>}
+    </div>
+  );
+}
+
+/** The row above the threats: what Blue has in the air, soonest first. */
+export function InterceptorStrip({ store }: { store: Store }) {
+  useRunFrame(store);
+  const sim = store.sim.value;
+  const selection = store.selection.value;
+  const scenario = store.scenario.value;
+  const catalog = store.catalog.value;
+  if (!sim || sim.interceptors.length === 0) return null;
+  const { shown, more } = soonest(sim.interceptors, (it) => it.timeToTarget, MAX_CHIPS);
+  return (
+    <div class="sc-strip sc-strip-blue" aria-label="Flying interceptors">
+      {shown.map((it) => {
+        const chosen = selection?.type === 'interceptor' && selection.id === it.id;
+        const time = formatTimeLeft(it.timeToTarget);
+        return (
+          <button
+            key={it.id}
+            type="button"
+            class={`sc-btn sc-card${chosen ? ' sc-on' : ''}`}
+            aria-pressed={chosen}
+            aria-label={`Interceptor from ${unitLabel(scenario, catalog, it.defenceId)} after ${THREAT_NAMES[it.threatKind]}, ${time}`}
+            onClick={() => store.select({ type: 'interceptor', id: it.id })}
+          >
+            <UnitIcon kind={it.kind} size={22} />
+            <span class="sc-chip-text">
+              <span class="sc-ellipsis">{THREAT_SHORT[it.threatKind]}</span>
+              <span class="sc-chip-time">{time}</span>
+            </span>
+          </button>
+        );
+      })}
+      {more > 0 && <span class="sc-more">+{more} more</span>}
     </div>
   );
 }

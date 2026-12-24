@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { FiringState } from '../../src/game';
-import { firingLines, heightText } from '../../src/ui/firingText';
+import { firingLines } from '../../src/ui/firingText';
 
 const missile = { threatId: 1, kind: 'ballistic' } as const;
 const line = (state: FiringState, gun = false) => firingLines(state, gun, 0);
@@ -46,9 +46,5 @@ describe('the line about what a battery is doing', () => {
     expect(line({ is: 'reloading', ...missile, seconds: 0.6 }, true)).toEqual(['Firing.']);
     expect(line({ is: 'firing', ...missile }, true)).toEqual(['Firing.']);
     expect(line({ is: 'reloading', ...missile, seconds: 4 }, true)).toEqual(['Reloading: 4 s.']);
-  });
-
-  it('gives a height to a tenth near the ground', () => {
-    expect([60, 2500, 9960, 62_400].map(heightText)).toEqual(['0.1 km', '2.5 km', '10 km', '62 km']);
   });
 });

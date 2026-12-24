@@ -6,6 +6,7 @@ import { effect } from '@preact/signals';
 import type { Viewer } from 'cesium';
 
 import type { Simulation } from '../../game';
+import { isFlying } from '../../state/types';
 import type { Store } from '../../state/types';
 import { facingTowards, hitFilter, tapAction } from './actions';
 import type { Hit } from './actions';
@@ -40,7 +41,7 @@ export function attachGameScene(viewer: Viewer, store: Store): () => void {
   const units = new UnitsLayer(kit);
   const flying = new FlyingLayer(kit);
   effects.addSprites();
-  const camera = new CameraControl(kit, store, (id) => flying.tracked(id));
+  const camera = new CameraControl(kit, store, (selection) => flying.tracked(selection));
 
   // Signals only mark what is out of date; the work is done once, in the next frame.
   let stale = true;
@@ -74,7 +75,7 @@ export function attachGameScene(viewer: Viewer, store: Store): () => void {
     const catalog = store.catalog.peek();
     const selection = store.selection.peek();
     const settings = store.settings.peek();
-    const selectedId = selection && selection.type !== 'threat' ? String(selection.id) : null;
+    const selectedId = selection && !isFlying(selection) ? String(selection.id) : null;
     const defences = store.sim.peek()?.defences ?? null;
     units.sync({ scenario, catalog, selection, labels: settings.labels, dead, fans: defences });
     // A coverage shape is only readable without the rings of everything else.

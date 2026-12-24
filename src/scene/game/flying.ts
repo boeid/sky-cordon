@@ -11,7 +11,9 @@ import {
 } from 'cesium';
 import type { Billboard, PointPrimitive, Polyline } from 'cesium';
 
+import { bearing } from '../../game';
 import type { FlyingState, InterceptorState, Simulation, ThreatKind, ThreatState } from '../../game';
+import { isFlying } from '../../state/types';
 import type { Selection } from '../../state/types';
 import type { Hit } from './actions';
 import { aboveHorizon, drawHeight, screenRotation, travelDirection } from './geometry';
@@ -40,6 +42,13 @@ const SAMPLE_S: Readonly<Record<ThreatKind | 'interceptor', number>> = {
 
 type TrailStyle = 'seen' | 'faint' | 'interceptor';
 
+/**
+ * Pixels taken off a tap's distance to what flies. A moving threat over a unit is the harder of
+ * the two to hit, so it wins a near tie. An interceptor gives way: it is there to meet a threat,
+ * and starts on top of its battery, and next to either it is the other that is meant.
+ */
+export const TAP_BIAS = { threat: 8, interceptor: -16 } as const;
+
 interface Flyer {
   id: number;
   type: 'threat' | 'interceptor';
@@ -57,11 +66,12 @@ interface Flyer {
   stamp: number;
 }
 
-/** What the camera needs to know about a threat in the air. */
+/** What the camera needs to know about something in the air. */
 export interface Tracked {
   position: Cartesian3;
+  /** The way to look when the camera first gets behind it. */
   headingDeg: number;
-  kind: ThreatKind;
+  kind: ThreatKind | 'interceptor';
 }
 
 export class FlyingLayer {
@@ -75,12 +85,14 @@ export class FlyingLayer {
   private readonly dots: Pool<PointPrimitive>;
   private readonly highlight: Billboard;
   private readonly reticle: Billboard;
+  /** The same sight in the air, on the threat that the selected interceptor is after. */
+  private readonly aim: Billboard;
   private readonly flyers = new Map<string, Flyer>();
   private readonly debris = new Map<number, { point: PointPrimitive; stamp: number }>();
   private run: Simulation | null = null;
   private stamp = 0;
   private lastLines = 0;
-  private selectedThreat: number | null = null;
+  private selected: Selection = null;
   private reticleBase: Cartesian3 | null = null;
   private readonly screen = new Cartesian2();
   private readonly scratch = new Cartesian3();
@@ -122,6 +134,8 @@ export class FlyingLayer {
     });
     kit.setIcon(this.highlight, { type: 'mark', mark: 'highlight' });
     kit.setIcon(this.reticle, { type: 'mark', mark: 'reticle' });
+    this.aim = this.marks.add({ position: toCartesian(0, 0, 0), show: false, disableDepthTestDistance: Number.POSITIVE_INFINITY });
+    kit.setIcon(this.aim, { type: 'mark', mark: 'reticle' });
   }
 
   /** Moves everything to where the run has it now, and drops what has left it. */
@@ -130,9 +144,10 @@ export class FlyingLayer {
       this.clear();
       this.run = run;
     }
-    this.selectedThreat = selection?.type === 'threat' ? Number(selection.id) : null;
+    this.selected = isFlying(selection) ? selection : null;
     this.reticleBase = null;
     this.highlight.show = false;
+    this.aim.show = false;
     if (!run) {
       this.reticle.show = false;
       return;
@@ -172,21 +187,32 @@ export class FlyingLayer {
       }
     }
     if (this.highlight.show) this.highlight.show = aboveHorizon(view.position, this.highlight.position);
+    if (this.aim.show) this.aim.show = aboveHorizon(view.position, this.aim.position);
     this.reticle.show = this.reticleBase !== null && aboveHorizon(view.position, this.reticleBase);
   }
 
-  tracked(threatId: number): Tracked | null {
-    const flyer = this.flyers.get(`threat${threatId}`);
-    const threat = this.run?.threats.find((t) => t.id === threatId);
-    return flyer && threat ? { position: flyer.position, headingDeg: threat.headingDeg, kind: threat.kind } : null;
+  /** Null when the selection is nothing that flies, or is not in the air. */
+  tracked(selection: Selection): Tracked | null {
+    if (!selection || !isFlying(selection)) return null;
+    const flyer = this.flyers.get(`${selection.type}${selection.id}`);
+    if (!flyer || !this.run) return null;
+    const { position } = flyer;
+    if (selection.type === 'threat') {
+      const threat = this.run.threats.find((t) => t.id === selection.id);
+      return threat ? { position, headingDeg: threat.headingDeg, kind: threat.kind } : null;
+    }
+    const it = this.run.interceptors.find((i) => i.id === selection.id);
+    if (!it) return null;
+    // Looking at what it is after: straight up from the launch it has no heading of its own.
+    const threat = this.run.threats.find((t) => t.id === it.threatId);
+    return { position, headingDeg: threat ? bearing(it.pos, threat.pos) : it.headingDeg, kind: 'interceptor' };
   }
 
   *candidates(): Generator<PickCandidate<Hit>> {
     for (const flyer of this.flyers.values()) {
-      if (flyer.type !== 'threat' || !flyer.visible) continue;
+      if (!flyer.visible) continue;
       const at = SceneTransforms.worldToWindowCoordinates(this.kit.viewer.scene, flyer.position, this.screen);
-      // A moving threat over a unit is the harder of the two to hit, so it wins a near tie.
-      if (at) yield { item: { type: 'threat', id: flyer.id }, x: at.x, y: at.y, bias: 8 };
+      if (at) yield { item: { type: flyer.type, id: flyer.id }, x: at.x, y: at.y, bias: TAP_BIAS[flyer.type] };
     }
   }
 
@@ -201,6 +227,7 @@ export class FlyingLayer {
     this.debris.clear();
     this.highlight.show = false;
     this.reticle.show = false;
+    this.aim.show = false;
     this.lastLines = 0;
   }
 
@@ -213,6 +240,7 @@ export class FlyingLayer {
     this.dots.clear();
     this.highlight.show = false;
     this.reticle.show = false;
+    this.aim.show = false;
   }
 
   destroy(): void {
@@ -316,7 +344,7 @@ export class FlyingLayer {
         flyer.drop.show = false;
       }
     }
-    if (threat && threat.id === this.selectedThreat) {
+    if (this.selected?.type === type && this.selected.id === object.id) {
       this.highlight.position = flyer.position;
       this.highlight.show = true;
     }
@@ -341,10 +369,23 @@ export class FlyingLayer {
     }
   }
 
-  /** The ring on what the selected threat is flying at. */
+  /**
+   * The sight on what the selection is flying at: on the ground for a threat, in the air
+   * for an interceptor, on its threat.
+   */
   private markTarget(run: Simulation): void {
-    if (this.selectedThreat === null) return;
-    const threat = run.threats.find((t) => t.id === this.selectedThreat);
+    const chosen = this.selected;
+    if (!chosen) return;
+    if (chosen.type === 'interceptor') {
+      const it = run.interceptors.find((i) => i.id === chosen.id);
+      const prey = it && this.flyers.get(`threat${it.threatId}`);
+      if (prey) {
+        this.aim.position = prey.position;
+        this.aim.show = true;
+      }
+      return;
+    }
+    const threat = run.threats.find((t) => t.id === chosen.id);
     if (!threat) return;
     const target =
       run.sites.find((s) => s.id === threat.targetId) ?? run.defences.find((d) => d.id === threat.targetId);

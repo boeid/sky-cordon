@@ -1,5 +1,6 @@
 /** Names for units, threats and camera modes. Pure. */
 import type { Catalog, Scenario, ThreatKind } from '../game';
+import { isFlying } from '../state/types';
 import type { CameraMode, Phase, Selection, UnitGroup, UnitKind } from '../state/types';
 
 export const THREAT_NAMES: Readonly<Record<ThreatKind, string>> = {
@@ -54,11 +55,11 @@ export const CAMERA_NAMES: Readonly<Record<CameraMode, string>> = {
   unitView: 'Unit view',
 };
 
-/** Follow needs a flying threat; unit view needs something selected. */
+/** Follow needs a threat or an interceptor; unit view needs something selected. */
 export function cameraAvailability(phase: Phase, selection: Selection): Record<CameraMode, boolean> {
   return {
     free: true,
-    follow: phase !== 'plan' && selection?.type === 'threat',
+    follow: phase !== 'plan' && isFlying(selection),
     topDown: true,
     unitView: selection !== null,
   };

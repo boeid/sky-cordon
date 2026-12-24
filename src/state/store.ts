@@ -56,7 +56,7 @@ import {
 import { boundsAround, loadTerrain } from './terrain';
 import { STEPS_PER_S, Timeline } from './timeline';
 import type { PlayerInput } from './timeline';
-import { TIME_SCALES } from './types';
+import { TIME_SCALES, isFlying } from './types';
 import type {
   Bounds,
   CameraCommand,
@@ -597,8 +597,8 @@ export function createStore(deps: StoreDeps): Store {
         report.value = run.report();
         phase.value = 'report';
         owed = 0;
-        // The report has no panel for a threat: back would have to close something nobody can see.
-        if (selection.peek()?.type === 'threat') selection.value = null;
+        // The report has no panel for what flies: back would have to close something nobody can see.
+        if (isFlying(selection.peek())) selection.value = null;
       }
       if (run.time !== before || fresh.length > 0) frame.value = frame.peek() + 1;
       if (timeline) reached.value = timeline.reached;
@@ -763,8 +763,17 @@ export function createStore(deps: StoreDeps): Store {
   function playerInput(input: PlayerInput): void {
     const history = timeline;
     if (!history) return;
+    const before = history.reached;
     history.input(input);
     batch(() => {
+      // An order that cuts off a later course frees its numbers: whatever is not up yet may come to
+      // be something else under the same number.
+      const chosen = selection.peek();
+      if (history.reached < before && isFlying(chosen)) {
+        const run = sim.peek();
+        const up = [...(run?.threats ?? []), ...(run?.interceptors ?? [])];
+        if (!up.some((it) => it.id === chosen?.id)) selection.value = null;
+      }
       reached.value = history.reached;
       frame.value = frame.peek() + 1;
     });
@@ -840,7 +849,7 @@ export function createStore(deps: StoreDeps): Store {
       events.value = [];
       report.value = null;
       phase.value = 'plan';
-      if (selection.peek()?.type === 'threat') {
+      if (isFlying(selection.peek())) {
         selection.value = null;
         cameraMode.value = 'free';
       }

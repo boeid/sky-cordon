@@ -17,8 +17,7 @@ import { Segmented, Stepper } from './controls';
 import { PANEL_SPEED_STEP_KMH, speedField, stepEntry, stepValue, typedEntry } from './editorValues';
 import { fanStatus, secondsLeft } from './fans';
 import { FiringLine } from './FiringLine';
-import { heightText } from './firingText';
-import { formatNumber, formatTimeLeft } from './format';
+import { formatHeight, formatNumber, formatPercent, formatTimeLeft } from './format';
 import { useRunFrame } from './hooks';
 import { Icon, ThreatIcon, UnitIcon } from './icons';
 import { THREAT_NAMES, kindName, unitLabel } from './labels';
@@ -552,9 +551,66 @@ function ThreatDetails({ store, onCollapse, id }: Details & { id: number }) {
           ['Target', unitLabel(store.scenario.value, catalog, threat.targetId)],
           ['Time to impact', formatTimeLeft(threat.timeToImpact)],
           // Above the ground or sea, as the batteries measure it.
-          ['Height', heightText(store.sim.value?.threatHeight(id) ?? 0)],
+          ['Height', formatHeight(store.sim.value?.threatHeight(id) ?? 0)],
           ['Status', threat.seen ? 'Seen by Blue' : 'Not seen'],
           ['Interceptors on it', threat.assigned],
+        ]}
+      />
+    </Frame>
+  );
+}
+
+function InterceptorDetails({ store, onCollapse, id }: Details & { id: number }) {
+  useRunFrame(store);
+  const catalog = store.catalog.value;
+  const run = store.sim.value;
+  const it = run?.interceptors.find((i) => i.id === id);
+  const following = store.cameraMode.value === 'follow';
+  if (!it) {
+    return (
+      <Frame store={store} side="blue" title="Interceptor" icon={null} onCollapse={onCollapse}>
+        <p class="sc-dim">Not in the air at this moment.</p>
+      </Frame>
+    );
+  }
+  // It outlives its threat by a moment.
+  const gone = !run?.threats.some((t) => t.id === it.threatId);
+  return (
+    <Frame
+      store={store}
+      side="blue"
+      title="Interceptor"
+      icon={<ThreatIcon kind="interceptor" />}
+      onCollapse={onCollapse}
+      actions={
+        <div class="sc-row">
+          <button
+            type="button"
+            class={`sc-btn${following ? ' sc-on' : ''}`}
+            aria-pressed={following}
+            onClick={() => store.setCameraMode(following ? 'free' : 'follow')}
+          >
+            Follow
+          </button>
+          <button
+            type="button"
+            class="sc-btn"
+            disabled={gone}
+            onClick={() => store.select({ type: 'threat', id: it.threatId })}
+          >
+            Show target
+          </button>
+        </div>
+      }
+    >
+      <Facts
+        rows={[
+          ['From', unitLabel(store.scenario.value, catalog, it.defenceId)],
+          ['Target', THREAT_NAMES[it.threatKind]],
+          ['Time to go', formatTimeLeft(it.timeToTarget)],
+          ['Speed', speedText(it.speed)],
+          ['Height', formatHeight(it.pos.h)],
+          ['Chance to hit', formatPercent(it.hitChance)],
         ]}
       />
     </Frame>
@@ -568,6 +624,9 @@ export function Inspector({ store, onCollapse, onEditNumbers }: Details) {
   if (!selection) return null;
   const common = { store, onCollapse, onEditNumbers };
   if (selection.type === 'threat') return <ThreatDetails key={selection.id} {...common} id={Number(selection.id)} />;
+  if (selection.type === 'interceptor') {
+    return <InterceptorDetails key={selection.id} {...common} id={Number(selection.id)} />;
+  }
   const id = String(selection.id);
   const site = scenario.sites.find((u) => u.id === id);
   if (site) return <SiteDetails key={id} {...common} site={site} />;

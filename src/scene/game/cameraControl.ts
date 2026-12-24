@@ -11,18 +11,19 @@ import {
 
 import { destination, groundDistance } from '../../game';
 import type { GeoPos, LonLat, ThreatKind } from '../../game';
-import type { CameraCommand, CameraMode, Store } from '../../state/types';
+import type { CameraCommand, CameraMode, Selection, Store } from '../../state/types';
 import type { Tracked } from './flying';
 import { approachAngle, enclosingCircle, fitRange, headingPitchTo } from './geometry';
 import { toCartesian } from './kit';
 import type { Kit } from './kit';
 
-/** Starting distance behind a followed threat, metres. */
-const FOLLOW_RANGE_M: Readonly<Record<ThreatKind, number>> = {
+/** Starting distance behind what is followed, metres. */
+const FOLLOW_RANGE_M: Readonly<Record<ThreatKind | 'interceptor', number>> = {
   ballistic: 40_000,
   cruise: 6000,
   drone: 2500,
   rocket: 5000,
+  interceptor: 4000,
 };
 const FOLLOW_PITCH = CesiumMath.toRadians(-20);
 /** Camera height above the ground in the unit view. */
@@ -33,7 +34,8 @@ const PALETTE_PX = 240;
 
 export class CameraControl {
   private mode: CameraMode = 'free';
-  private followed: number | null = null;
+  /** Which object the camera is behind, as type and number. */
+  private followed: string | null = null;
   private unitId: string | null = null;
   private look = { heading: 0, pitch: 0 };
   private lookSet = false;
@@ -44,7 +46,7 @@ export class CameraControl {
   constructor(
     private readonly kit: Kit,
     private readonly store: Store,
-    private readonly tracked: (threatId: number) => Tracked | null,
+    private readonly tracked: (selection: Selection) => Tracked | null,
   ) {}
 
   /** The unit the camera sits on in the unit view, so that its icon can be hidden. */
@@ -114,14 +116,14 @@ export class CameraControl {
 
   private follow(): void {
     const selection = this.store.selection.peek();
-    const id = selection?.type === 'threat' ? Number(selection.id) : null;
-    const target = id === null ? null : this.tracked(id);
-    if (id === null || !target) {
+    const target = this.tracked(selection);
+    if (!selection || !target) {
       this.toFree();
       return;
     }
     const { camera } = this.kit.viewer;
     const frame = Transforms.eastNorthUpToFixedFrame(target.position);
+    const id = `${selection.type}${selection.id}`;
     if (id !== this.followed) {
       this.followed = id;
       camera.lookAtTransform(
@@ -164,12 +166,13 @@ export class CameraControl {
     });
   }
 
-  /** Towards the selected threat, else the nearest seen one, else the nearest launcher. */
+  /** Towards the selected threat or interceptor, else the nearest seen threat, else the nearest launcher. */
   private aimFrom(eye: GeoPos): { heading: number; pitch: number } {
-    const threats = this.store.sim.peek()?.threats ?? [];
+    const run = this.store.sim.peek();
+    const threats = run?.threats ?? [];
     const selection = this.store.selection.peek();
-    let target: GeoPos | undefined =
-      selection?.type === 'threat' ? threats.find((t) => t.id === selection.id)?.pos : undefined;
+    const chosen = selection?.type === 'interceptor' ? run?.interceptors : selection?.type === 'threat' ? threats : [];
+    let target: GeoPos | undefined = chosen?.find((t) => t.id === selection?.id)?.pos;
     if (!target) {
       let best = Infinity;
       for (const threat of threats) {

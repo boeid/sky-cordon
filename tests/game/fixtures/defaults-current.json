@@ -16,6 +16,10 @@
     "harbour": {
       "name": "Harbour",
       "hp": 120
+    },
+    "refinery": {
+      "name": "Oil refinery",
+      "hp": 90
     }
   },
   "defences": {

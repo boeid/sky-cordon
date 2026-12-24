@@ -1,6 +1,13 @@
 import { spawnDebris } from './debris';
 import { add, attitude, fromVec, normalize, scale, sub } from './geo';
-import { closestApproach, interceptorSpeed, leadDirection, turnLimit, turnToward } from './guidance';
+import {
+  closestApproach,
+  interceptorSpeed,
+  leadDirection,
+  timeToTarget,
+  turnLimit,
+  turnToward,
+} from './guidance';
 import { DT, HIT_RADIUS_M, MAX_PATH_FACTOR, MAX_TERRAIN_M } from './rules';
 import { surfaceAt } from './terrain';
 import type { GeoPos, SelfDestructReason, Vec3 } from './types';
@@ -18,6 +25,9 @@ export function launchInterceptor(world: World, battery: Defence, target: Threat
     kind: battery.kind,
     defenceId: battery.id,
     threatId: target.id,
+    threatKind: target.kind,
+    hitChance: weapon.hitChance[target.kind],
+    timeToTarget: timeToTarget(vec, weapon.speed, target.vec, target.velocity),
     pos: battery.pos,
     headingDeg: 0,
     pitchDeg: 90,
@@ -71,6 +81,7 @@ function fly(it: Interceptor): Vec3 {
   it.headingDeg = a.headingDeg;
   it.pitchDeg = a.pitchDeg;
   it.speed = speed;
+  it.timeToTarget = timeToTarget(it.vec, it.weapon.speed, threat.vec, threat.velocity);
   return from;
 }
 
