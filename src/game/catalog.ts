@@ -28,7 +28,7 @@ export const DEFAULT_CATALOG: Catalog = {
       weapon: {
         type: 'missile', rangeKm: 120, minTargetKm: 0.05, maxTargetKm: 30,
         speed: 1700, turnDegS: 25, reloadS: 5, ammo: 12, channels: 2,
-        hitChance: { ballistic: 0.45, cruise: 0, drone: 0, rocket: 0 },
+        hitChance: { ballistic: 0.95, cruise: 0, drone: 0, rocket: 0 },
       },
     },
     highAltitude: {

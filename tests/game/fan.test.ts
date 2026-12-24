@@ -289,7 +289,7 @@ describe('with every sector at 360 degrees', () => {
   /** The numbers as they were when the games were recorded. */
   const then = sanitizeCatalog({
     defences: {
-      longRange: { sectorDeg: 360, weapon: { hitChance: { cruise: 0.8, drone: 0.7, rocket: 0.15 } } },
+      longRange: { sectorDeg: 360, weapon: { hitChance: { ballistic: 0.45, cruise: 0.8, drone: 0.7, rocket: 0.15 } } },
       highAltitude: { sectorDeg: 360 },
     },
     launchers: { drone: { speed: 55 }, cruise: { speed: 240 }, ballistic: { speed: 1800 } },

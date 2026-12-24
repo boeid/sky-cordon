@@ -7,10 +7,10 @@ import { toKmh } from './catalogFields';
 import type { Catalog } from './types';
 
 /**
- * The version of this release's defaults (0.1.0 was 1, 0.2.0 was 2). Once it has shipped, a
- * default changes only together with a higher version and a new table below.
+ * The version of this release's defaults (0.1.0 was 1, 0.2.0 was 2, 0.3.0 was 3). Once it has
+ * shipped, a default changes only together with a higher version and a new table below.
  */
-export const CATALOG_VERSION = 3;
+export const CATALOG_VERSION = 4;
 /** The field at the top of every catalogue that is written. */
 export const VERSION_KEY = 'defaultsVersion';
 /** Copied text also says which unit its speeds are in; 0.1.0 wrote no such field. */
@@ -20,7 +20,7 @@ export type OlderDefaults = Readonly<Record<number, Readonly<Record<string, numb
 
 /**
  * For each older version, the defaults that differ from the next one: path and old value.
- * A default changed for version 3 is one more line under 2, with the value 0.2.0 had.
+ * A default changed for version 4 is one more line under 3, with the value 0.3.0 had.
  */
 export const OLDER_DEFAULTS: OlderDefaults = {
   1: {
@@ -32,6 +32,7 @@ export const OLDER_DEFAULTS: OlderDefaults = {
     'launchers.drone.speed': 55,
   },
   2: {},
+  3: { 'defences.longRange.weapon.hitChance.ballistic': 0.45 },
 };
 
 /** A catalogue as it is written: with the version of today's defaults on top. */

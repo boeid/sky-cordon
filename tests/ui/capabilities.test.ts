@@ -31,7 +31,7 @@ function makeStore() {
 describe('can hit', () => {
   it('lists every kind of threat with its chance, or "no"', () => {
     expect(canHit(DEFAULT_CATALOG.defences.longRange.weapon!).map((c) => `${c.name} ${c.text}`)).toEqual([
-      'Ballistic 45%',
+      'Ballistic 95%',
       'Cruise no',
       'Drone no',
       'Rocket no',

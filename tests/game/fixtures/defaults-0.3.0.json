@@ -1,0 +1,221 @@
+{
+  "defaultsVersion": 3,
+  "sites": {
+    "city": {
+      "name": "City",
+      "hp": 100
+    },
+    "airfield": {
+      "name": "Airfield",
+      "hp": 150
+    },
+    "power": {
+      "name": "Power station",
+      "hp": 80
+    },
+    "harbour": {
+      "name": "Harbour",
+      "hp": 120
+    }
+  },
+  "defences": {
+    "radar": {
+      "hp": 60,
+      "mastM": 20,
+      "sectorDeg": 360,
+      "fanSwitchS": 10,
+      "name": "Radar station",
+      "sensorKm": 300,
+      "cost": 2,
+      "weapon": null
+    },
+    "longRange": {
+      "hp": 60,
+      "mastM": 20,
+      "sectorDeg": 120,
+      "fanSwitchS": 10,
+      "name": "Long-range battery",
+      "sensorKm": 160,
+      "cost": 6,
+      "weapon": {
+        "type": "missile",
+        "rangeKm": 120,
+        "minTargetKm": 0.05,
+        "maxTargetKm": 30,
+        "speed": 1700,
+        "turnDegS": 25,
+        "reloadS": 5,
+        "ammo": 12,
+        "channels": 2,
+        "hitChance": {
+          "ballistic": 0.45,
+          "cruise": 0,
+          "drone": 0,
+          "rocket": 0
+        }
+      }
+    },
+    "highAltitude": {
+      "hp": 60,
+      "mastM": 20,
+      "sectorDeg": 120,
+      "fanSwitchS": 10,
+      "name": "High-altitude battery",
+      "sensorKm": 250,
+      "cost": 7,
+      "weapon": {
+        "type": "missile",
+        "rangeKm": 150,
+        "minTargetKm": 20,
+        "maxTargetKm": 150,
+        "speed": 2500,
+        "turnDegS": 20,
+        "reloadS": 6,
+        "ammo": 8,
+        "channels": 2,
+        "hitChance": {
+          "ballistic": 0.75,
+          "cruise": 0,
+          "drone": 0,
+          "rocket": 0
+        }
+      }
+    },
+    "mediumRange": {
+      "hp": 60,
+      "mastM": 20,
+      "sectorDeg": 360,
+      "fanSwitchS": 10,
+      "name": "Medium-range battery",
+      "sensorKm": 80,
+      "cost": 4,
+      "weapon": {
+        "type": "missile",
+        "rangeKm": 40,
+        "minTargetKm": 0.03,
+        "maxTargetKm": 20,
+        "speed": 1100,
+        "turnDegS": 35,
+        "reloadS": 3,
+        "ammo": 18,
+        "channels": 2,
+        "hitChance": {
+          "ballistic": 0.2,
+          "cruise": 0.8,
+          "drone": 0.8,
+          "rocket": 0.35
+        }
+      }
+    },
+    "shortRange": {
+      "hp": 60,
+      "mastM": 20,
+      "sectorDeg": 360,
+      "fanSwitchS": 10,
+      "name": "Short-range battery",
+      "sensorKm": 25,
+      "cost": 2,
+      "weapon": {
+        "type": "missile",
+        "rangeKm": 10,
+        "minTargetKm": 0,
+        "maxTargetKm": 6,
+        "speed": 750,
+        "turnDegS": 60,
+        "reloadS": 2,
+        "ammo": 12,
+        "channels": 2,
+        "hitChance": {
+          "ballistic": 0,
+          "cruise": 0.7,
+          "drone": 0.85,
+          "rocket": 0.55
+        }
+      }
+    },
+    "gun": {
+      "hp": 60,
+      "mastM": 20,
+      "sectorDeg": 360,
+      "fanSwitchS": 10,
+      "name": "Gun battery",
+      "sensorKm": 8,
+      "cost": 1,
+      "weapon": {
+        "type": "gun",
+        "rangeKm": 3,
+        "minTargetKm": 0,
+        "maxTargetKm": 3,
+        "reloadS": 1,
+        "ammo": 80,
+        "channels": 1,
+        "hitChance": {
+          "ballistic": 0,
+          "cruise": 0.25,
+          "drone": 0.5,
+          "rocket": 0.3
+        }
+      }
+    }
+  },
+  "launchers": {
+    "ballistic": {
+      "name": "Ballistic launcher",
+      "minReachKm": 80,
+      "maxReachKm": 2000,
+      "speed": 1527.7777777777778,
+      "damage": 60,
+      "blastM": 150,
+      "maxPerOrder": 8,
+      "flight": {
+        "type": "arc",
+        "apexRatio": 0.22,
+        "maxApexKm": 300,
+        "scatterM": 0
+      }
+    },
+    "cruise": {
+      "name": "Cruise launcher",
+      "minReachKm": 30,
+      "maxReachKm": 1500,
+      "speed": 223.61111111111111,
+      "damage": 45,
+      "blastM": 80,
+      "maxPerOrder": 8,
+      "flight": {
+        "type": "low",
+        "clearanceM": 60,
+        "climbRate": 60
+      }
+    },
+    "drone": {
+      "name": "Drone launch site",
+      "minReachKm": 10,
+      "maxReachKm": 1000,
+      "speed": 87.5,
+      "damage": 20,
+      "blastM": 40,
+      "maxPerOrder": 16,
+      "flight": {
+        "type": "low",
+        "clearanceM": 200,
+        "climbRate": 15
+      }
+    },
+    "rocket": {
+      "name": "Rocket battery",
+      "minReachKm": 4,
+      "maxReachKm": 60,
+      "speed": 550,
+      "damage": 15,
+      "blastM": 120,
+      "maxPerOrder": 24,
+      "flight": {
+        "type": "arc",
+        "apexRatio": 0.25,
+        "maxApexKm": 20000,
+        "scatterM": 150
+      }
+    }
+  }
+}

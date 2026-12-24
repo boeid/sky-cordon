@@ -326,6 +326,25 @@ export interface SimSnapshot {
   readonly [SIM_SNAPSHOT]: true;
 }
 
+/**
+ * What a battery or gun is doing about the threats now, for the screen. Where it names a
+ * threat, that is the one nearest to being shot at, and `is` the first thing in the way.
+ */
+export type FiringState =
+  /** `noThreat`: nothing flying that it can hit. `engaging`: all of those have its own interceptor on the way. */
+  | { is: 'destroyed' | 'holding' | 'empty' | 'noThreat' | 'engaging' }
+  | { is: 'switching'; seconds: number }
+  | ({ threatId: number; kind: ThreatKind } & (
+      /** `firing`: it shoots at its next look, within a quarter of a second. */
+      | { is: 'taken' | 'unseen' | 'channels' | 'firing' }
+      /** The height above the ground or sea, and the limit it is past. */
+      | { is: 'high' | 'low'; heightKm: number; limitKm: number }
+      /** In a straight line from the battery. */
+      | { is: 'far'; distanceKm: number; rangeKm: number }
+      | { is: 'fan'; fan: FanNumber }
+      | { is: 'reloading'; seconds: number }
+    ));
+
 export interface Simulation {
   readonly time: number;
   readonly finished: boolean;
@@ -342,6 +361,13 @@ export interface Simulation {
   /** Starts the change to the other fan. A change of mind at the same moment costs nothing. */
   switchFan(id: string, fan: FanNumber): void;
   setPriority(threatId: number, on: boolean): void;
+  /**
+   * Null for a unit without a weapon, or not there. `keepThreatId` is the threat of the last
+   * answer: it is named again while no other is nearer to being shot at. Changes nothing.
+   */
+  firingState(defenceId: string, keepThreatId?: number): FiringState | null;
+  /** Metres above the ground or sea, as the weapons measure it; null when it is not flying. */
+  threatHeight(threatId: number): number | null;
   report(): Report;
   /** Everything about the run that can change, as it is now. Later steps do not change it. */
   snapshot(): SimSnapshot;
