@@ -14,7 +14,7 @@ interface Weighted {
 }
 
 /** The point in the middle of them on the globe, so also across the antimeridian and over a pole. */
-function middleOf(points: readonly Weighted[]): LonLat | null {
+export function middleOf(points: readonly Weighted[]): LonLat | null {
   let x = 0;
   let y = 0;
   let z = 0;

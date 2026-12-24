@@ -76,6 +76,7 @@ describe('settings', () => {
       labels: false,
       ranges: 'all',
       onlineImagery: true,
+      enemy: ['ballistic', 'cruise', 'drone', 'rocket'],
     });
     store.updateSettings({ onlineImagery: false });
     expect(harness({ storage }).store.settings.value.onlineImagery).toBe(false);

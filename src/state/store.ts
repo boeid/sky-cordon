@@ -44,9 +44,12 @@ import {
   MAX_ORDERS_PER_LAUNCHER,
   MAX_START_S,
   MAX_UNITS_PER_GROUP,
+  PREVIOUS_PLAN,
+  UNNAMED_PLAN,
   bounded,
   isPlain,
   parseJson,
+  planKey,
   readPos,
   readWaypoints,
   sanitizeScenario,
@@ -66,6 +69,7 @@ import type {
   Notice,
   OrderPatch,
   Phase,
+  PlanCounts,
   Selection,
   Settings,
   Store,
@@ -81,6 +85,7 @@ export const STORAGE_KEYS = {
   settings: 'skycordon.settings',
   saves: 'skycordon.saves',
   savePrefix: 'skycordon.save:',
+  plan: 'skycordon.plan',
 } as const;
 
 export const EVENT_LIMIT = 60;
@@ -131,7 +136,7 @@ function isAction(event: SimEvent): boolean {
 
 const emptyScenario = (seed: number): Scenario => ({
   version: 1,
-  name: 'New scenario',
+  name: UNNAMED_PLAN,
   seed,
   sites: [],
   defences: [],
@@ -184,13 +189,16 @@ export function createStore(deps: StoreDeps): Store {
     const list = parseJson(read(STORAGE_KEYS.saves));
     if (!Array.isArray(list)) return [];
     const names = (list as unknown[]).map(tidyName).filter((n) => n !== '' && read(STORAGE_KEYS.savePrefix + n) !== null);
-    return [...new Set(names)].slice(0, MAX_SAVES);
+    // The previous plan has a place of its own, on top of those the player filled.
+    return [...new Set(names)].slice(0, MAX_SAVES + 1);
   };
 
   // ---------------------------------------------------------- signals
 
   const phase = signal<Phase>('plan');
-  const scenario = signal<Scenario>(emptyScenario(newSeed()));
+  // The plan as it was left; what cannot be read gives an empty one.
+  const keptPlan = sanitizeScenario(parseJson(read(STORAGE_KEYS.plan)))?.scenario;
+  const scenario = signal<Scenario>(keptPlan ?? emptyScenario(newSeed()));
   const catalog = signal<Catalog>(firstCatalog);
   const tool = signal<Tool>({ type: 'none' });
   const selection = signal<Selection>(null);
@@ -215,17 +223,26 @@ export function createStore(deps: StoreDeps): Store {
     notice.value = { text, seq: ++noticeSeq };
   }
 
+  // Said once, not at every tap, when the device does not keep what is stored by itself.
+  let toldNotKept = false;
+  function notKept(): void {
+    if (toldNotKept) return;
+    toldNotKept = true;
+    notify('Could not save on this device');
+  }
+
   // Persist edits, however they are made.
   const persist = <T>(source: { subscribe(fn: (value: T) => void): () => void; peek(): T }, save: (v: T) => boolean) => {
     let last = source.peek();
     source.subscribe((value) => {
       if (value === last) return;
       last = value;
-      if (!save(value)) notify('Could not save on this device');
+      if (!save(value)) notKept();
     });
   };
   persist(catalog, storeCatalog);
   persist(settings, (value) => write(STORAGE_KEYS.settings, JSON.stringify(value)));
+  persist(scenario, (value) => write(STORAGE_KEYS.plan, JSON.stringify(value)) && !deps.storage.temporary);
 
   // ---------------------------------------------------------- shared helpers
 
@@ -470,6 +487,7 @@ export function createStore(deps: StoreDeps): Store {
   function newScenario(): void {
     batch(() => {
       endRun();
+      setAside();
       show(emptyScenario(newSeed()));
     });
   }
@@ -530,11 +548,14 @@ export function createStore(deps: StoreDeps): Store {
     const near = boundsAround([at], DEFENDED_MARGIN_M);
     return withTerrain(wide, near, (terrain) => {
       const chosen = seed !== undefined && Number.isFinite(seed) ? Math.trunc(seed) : newSeed();
-      const made = renumber(makeQuickStart(at, difficulty, chosen, terrain, catalog.peek()), new Set());
+      const { enemy } = settings.peek();
+      const made = renumber(makeQuickStart(at, difficulty, chosen, terrain, catalog.peek(), enemy), new Set());
       batch(() => {
         endRun();
+        setAside();
         show(made);
         fitScenario();
+        if (made.launchers.length === 0) notify('No enemy weapon can reach these sites with the current numbers');
       });
       return true;
     });
@@ -554,7 +575,7 @@ export function createStore(deps: StoreDeps): Store {
       const now = scenario.peek();
       const own = now.launchers.filter((l) => !l.id.startsWith(GENERATED_PREFIX));
       const base: Scenario = { ...now, seed: newSeed(), launchers: own };
-      const made = makeAttack(base, difficulty, terrain, catalog.peek());
+      const made = makeAttack(base, difficulty, terrain, catalog.peek(), settings.peek().enemy);
       const added = made.launchers.slice(own.length);
       if (added.length === 0) {
         notify('No launcher can reach these sites with the current numbers');
@@ -788,7 +809,7 @@ export function createStore(deps: StoreDeps): Store {
   function checkRunnable(s: Scenario): { ok: boolean; message: string | null } {
     const problems = validateScenario(s, catalog.peek());
     if (problems.some((p) => p.code === 'duplicateId' || p.code === 'badValue')) {
-      return { ok: false, message: 'This scenario has damaged entries and cannot be run' };
+      return { ok: false, message: 'This plan has damaged entries and cannot be run' };
     }
     const orders = s.launchers.flatMap((l) => l.orders);
     if (orders.length === 0) {
@@ -942,21 +963,41 @@ export function createStore(deps: StoreDeps): Store {
     return write(STORAGE_KEYS.saves, JSON.stringify(names));
   }
 
+  /** Writes a plan into its place in the list, with the unit numbers of now. */
+  function writeSave(plan: Scenario, names: string[]): boolean {
+    const saved = { ...plan, catalog: stampCatalog(catalog.peek()) };
+    return write(STORAGE_KEYS.savePrefix + plan.name, JSON.stringify(saved)) && storeNames(names);
+  }
+
+  const readSave = (name: string) => sanitizeScenario(parseJson(read(STORAGE_KEYS.savePrefix + name)));
+
+  /**
+   * Keeps a plan that is about to be replaced, as "Previous plan", unless it has no units or one
+   * of the saved plans is the same.
+   */
+  function setAside(): void {
+    const plan = scenario.peek();
+    if (plan.sites.length + plan.defences.length + plan.launchers.length === 0) return;
+    const key = planKey(plan);
+    const names = savedNames.peek();
+    if (names.some((name) => planKey(readSave(name)?.scenario ?? emptyScenario(0)) === key)) return;
+    const others = names.filter((n) => n !== PREVIOUS_PLAN);
+    if (!writeSave({ ...plan, name: PREVIOUS_PLAN }, [PREVIOUS_PLAN, ...others])) notKept();
+  }
+
   function saveScenario(name: string): boolean {
     const clean = tidyName(name);
     if (!clean) {
-      notify('Give the scenario a name');
+      notify('Give the plan a name');
       return false;
     }
     const names = savedNames.peek();
-    if (!names.includes(clean) && names.length >= MAX_SAVES) {
-      notify('Too many saved scenarios: delete one first');
+    if (!names.includes(clean) && names.filter((n) => n !== PREVIOUS_PLAN).length >= MAX_SAVES) {
+      notify('Too many saved plans: delete one first');
       return false;
     }
     const next: Scenario = { ...scenario.peek(), name: clean };
-    const saved = { ...next, catalog: stampCatalog(catalog.peek()) };
-    const stored = write(STORAGE_KEYS.savePrefix + clean, JSON.stringify(saved));
-    if (!stored || !storeNames(names.includes(clean) ? names : [...names, clean])) {
+    if (!writeSave(next, names.includes(clean) ? names : [...names, clean])) {
       notify('Could not save on this device');
       return false;
     }
@@ -969,15 +1010,17 @@ export function createStore(deps: StoreDeps): Store {
     const data = parseJson(read(STORAGE_KEYS.savePrefix + name));
     const loaded = sanitizeScenario(data);
     if (!loaded) {
-      notify('That saved scenario cannot be read');
+      notify('That saved plan cannot be read');
       return false;
     }
     const embedded = isPlain(data) && isPlain(data['catalog']) ? readCatalog(data['catalog']).catalog : null;
     const changed = embedded !== null && JSON.stringify(embedded) !== JSON.stringify(catalog.peek());
     batch(() => {
       endRun();
+      // Before the numbers change, so that the old plan is kept with its own.
+      setAside();
       if (changed) catalog.value = embedded;
-      show(loaded.scenario);
+      show({ ...loaded.scenario, name });
       fitScenario();
       if (loaded.dropped > 0) notify(`Loaded, but ${loaded.dropped} damaged entries were left out`);
       else if (changed) notify('Loaded, with the unit numbers it was saved with');
@@ -990,6 +1033,13 @@ export function createStore(deps: StoreDeps): Store {
     if (!names.includes(name)) return;
     write(STORAGE_KEYS.savePrefix + name, null);
     storeNames(names.filter((n) => n !== name));
+  }
+
+  function savedCounts(name: string): PlanCounts | null {
+    const plan = readSave(name)?.scenario;
+    return plan
+      ? { sites: plan.sites.length, defences: plan.defences.length, launchers: plan.launchers.length }
+      : null;
   }
 
   // ---------------------------------------------------------- view
@@ -1068,6 +1118,7 @@ export function createStore(deps: StoreDeps): Store {
     saveScenario,
     loadSaved,
     deleteSaved,
+    savedCounts,
 
     setTool(next) {
       tool.value = next;

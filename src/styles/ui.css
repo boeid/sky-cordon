@@ -1239,6 +1239,32 @@
   text-align: center;
 }
 
+/* Enemy weapons: icon over name, so that five buttons fit across the sheet. */
+.sc-enemy {
+  display: flex;
+  gap: 3px;
+}
+
+.sc-enemy > .sc-btn {
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 1px;
+  min-height: 48px;
+  padding: 0;
+  font-size: 11px;
+}
+
+/* A saved plan: its name, and under it how much is in it. */
+.sc-list li > .sc-plan {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sc-plan small {
+  font-size: 11px;
+}
+
 .sc-list li {
   display: flex;
   align-items: center;

@@ -15,6 +15,7 @@ describe('safeStorage', () => {
     };
     for (const open of [blocked, () => ({ getItem: () => null, setItem: blocked, removeItem: () => undefined })]) {
       const storage = safeStorage(open);
+      expect(storage.temporary).toBe(true);
       storage.setItem('a', '1');
       expect(storage.getItem('a')).toBe('1');
       storage.removeItem('a');

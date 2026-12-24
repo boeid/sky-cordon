@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DEFAULT_CAMERA, DEFAULT_PARAMS, DEFAULT_SCENE_TIME, parseParams } from '../src/app/params';
+import { DEFAULT_CAMERA, DEFAULT_PARAMS, DEFAULT_SCENE_TIME, parseParams, saysWhere } from '../src/app/params';
 import {
   HORIZON_RELIEF,
   IMAGERY_SHARPENING,
@@ -82,6 +82,13 @@ describe('parseParams', () => {
     expect(parseParams('?time=2030-01-02T03:04:05%2B02:00').time).toBe('2030-01-02T01:04:05.000Z');
     expect(parseParams('?time=garbage').time).toBe(DEFAULT_SCENE_TIME);
     expect(Number.isFinite(Date.parse(DEFAULT_SCENE_TIME))).toBe(true);
+  });
+});
+
+describe('saysWhere', () => {
+  it('is true only when the address places the camera', () => {
+    for (const search of ['?lat=46&lon=8', '?height=3000', '?lon=0', '?pitch=-20']) expect(saysWhere(search)).toBe(true);
+    for (const search of ['', '?detail=off', '?quality=low&hud=on', '?lat=&lon=north']) expect(saysWhere(search)).toBe(false);
   });
 });
 

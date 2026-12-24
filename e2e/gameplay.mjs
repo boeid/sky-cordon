@@ -1907,6 +1907,140 @@ async function resting() {
   await tapButton('END');
 }
 
+// ---------------------------------------------------------------- the kept plan and the enemy's weapons
+
+const planUnits = () =>
+  state((s) => ['sites', 'defences', 'launchers'].flatMap((list) => s.scenario.value[list].map(({ id, kind, pos }) => ({ id, kind, pos }))));
+const weapons = () => page.getByRole('group', { name: 'Enemy weapons' });
+const weaponsOn = () => weapons().locator('[aria-pressed="true"]').allInnerTexts();
+
+/** The difficulty buttons are in view without scrolling, and no word on the row of weapons is cut off. */
+const pageFits = () =>
+  page.evaluate(() => {
+    const body = document.querySelector('.sc-sheet .sc-body');
+    const bottom = body.getBoundingClientRect().bottom;
+    const inside = [...body.querySelectorAll('.sc-row > .sc-btn')].every((b) => b.getBoundingClientRect().bottom <= bottom);
+    const whole = [...body.querySelectorAll('.sc-enemy > .sc-btn')].every((b) => b.scrollWidth <= b.clientWidth);
+    return body.scrollTop === 0 && inside && whole;
+  });
+
+async function plans() {
+  await state((s) => {
+    s.endRun();
+    s.resetCatalog();
+    s.updateSettings({ enemy: [] });
+    s.newScenario();
+  });
+  await state((s, a) => s.flyTo(a.lon, a.lat, 40_000), area);
+  await settle();
+  if (await button('Units').count()) await tapButton('Units');
+  // Clear of the palette and the top bar at both phone sizes.
+  for (const [tab, unit, x, y] of [
+    ['Sites', /^City/, 0.5, 0.5],
+    ['Sites', /^Airfield/, 0.66, 0.72],
+    ['Blue', /^Medium-range/, 0.66, 0.42],
+    ['Red', /^Rocket/, 0.45, 0.75],
+  ]) {
+    await tapTab(tab);
+    await tapButton(unit);
+    await tapAt(await landNear({ x: Number(options.width) * x, y: Number(options.height) * y }), `a place for ${unit}`);
+    await tapButton('Done');
+  }
+  const placed = await planUnits();
+  check('four units are placed by tapping', placed.length === 4, placed.map((u) => u.kind).join());
+  await shot('40-plans-top-bar');
+
+  await reload();
+  await settle();
+  const after = await planUnits();
+  check('after a reload the same units are there', JSON.stringify(after) === JSON.stringify(placed), JSON.stringify(after));
+  const unseen = [];
+  for (const unit of after) {
+    const at = await project(unit.pos);
+    if (!at || !(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName === 'CANVAS', at))) unseen.push(unit.kind);
+  }
+  const height = await page.evaluate(() => window.__sky.viewer.camera.positionCartographic.height);
+  check('and the camera has been brought to them', unseen.length === 0 && height < 200_000, `${(height / 1000).toFixed(0)} km up; not in view: ${unseen.join() || 'none'}`);
+  await shot('41-plans-after-reload');
+
+  await tapButton('Save the plan');
+  const field = page.getByLabel('Name to save as');
+  const name = await field.inputValue();
+  const typing = await page.evaluate(() => document.activeElement?.tagName === 'INPUT');
+  check('Save opens the plans with a name filled in and the keyboard down', /^Plan \d+$/.test(name) && !typing, name);
+  await tapButton('Save');
+  check('two taps save the plan', await state((s, n) => s.savedNames.value.includes(n), name));
+  const entry = () => page.locator('.sc-list li', { hasText: name });
+  const line = (await entry().locator('small').innerText()).trim();
+  check('the list says what is in it', line === '2 sites, 1 defence, 1 launcher', line);
+  await shot('42-plans-saved');
+  await tapButton('Close the menu');
+
+  await tapButton('Menu');
+  await shot('43-plans-menu');
+  // "Clear all?" stays only three seconds: two plain touches, like a quick finger.
+  const fresh = await button('New plan').boundingBox();
+  await page.touchscreen.tap(fresh.x + fresh.width / 2, fresh.y + fresh.height / 2);
+  await page.touchscreen.tap(fresh.x + fresh.width / 2, fresh.y + fresh.height / 2);
+  await frames(2);
+  check('New plan clears the map', (await planUnits()).length === 0);
+  await tapButton('Menu');
+  await tapButton('Generate attack');
+  check('with no sites yet, "Generate attack" still fits', await pageFits());
+  await shot('48-plans-no-sites');
+  await tapButton('Back');
+  await tapButton('Save and load');
+  await entry().getByRole('button', { name: 'Load' }).tap();
+  await settle();
+  check('loading brings the units back', JSON.stringify(await planUnits()) === JSON.stringify(placed));
+
+  // A change that is not saved, for the quick start to set aside.
+  await state((s) => s.removeUnit(s.scenario.value.launchers[0].id));
+  await tapButton('Menu');
+  await tapButton('Quick start here');
+  check('"All" is on at first', (await weaponsOn()).join() === 'All', (await weaponsOn()).join());
+  await weapons().getByRole('button', { name: 'Ballistic', exact: true }).tap();
+  const says = () => page.locator('.sc-enemy + p').innerText();
+  check('one tap leaves only ballistic missiles, and the page says so', (await weaponsOn()).join() === 'Ballistic' && (await says()) === 'Only ballistic missiles.', `${await weaponsOn()}; ${await says()}`);
+  check('the difficulty buttons are in view without scrolling', await pageFits());
+  await shot('44-plans-quick-start');
+  await tapButton('Medium');
+  await until('quick start', (s) => s.busy.value === null && s.scenario.value.launchers.length > 0 && s.scenario.value.defences.length > 1, null, 60_000);
+  await settle();
+  const sent = await state((s) => s.scenario.value.launchers.map((l) => l.kind));
+  check('the quick start has only ballistic launchers', sent.length > 0 && sent.every((k) => k === 'ballistic'), sent.join());
+  check('the changed plan was kept as "Previous plan"', await state((s) => s.savedCounts('Previous plan')?.launchers === 0 && s.savedCounts('Previous plan')?.sites === 2));
+  await shot('45-plans-ballistic');
+
+  await tapButton('Menu');
+  await tapButton('Generate attack');
+  check('"Generate attack" has the same choice, in view', (await weaponsOn()).join() === 'Ballistic' && (await pageFits()), (await weaponsOn()).join());
+  await shot('46-plans-generate');
+  await tapButton('Close the menu');
+
+  // Typing the name of another plan asks before it replaces that one.
+  const before = await state((s) => JSON.stringify(s.savedCounts('Previous plan')) + s.savedNames.value.join());
+  await tapButton('Save the plan');
+  check('a new game gets the next free name', (await field.inputValue()) !== name && /^Plan \d+$/.test(await field.inputValue()), await field.inputValue());
+  await field.fill(name);
+  await field.blur();
+  await tapButton('Save');
+  const asks = (await button('Replace?').count()) === 1;
+  const untouched = (await entry().locator('small').innerText()).trim() === line;
+  check('the name of another plan is asked about first', asks && untouched && before === (await state((s) => JSON.stringify(s.savedCounts('Previous plan')) + s.savedNames.value.join())));
+  await shot('47-plans-replace');
+  await tapButton('Close the menu');
+
+  await reload();
+  await settle();
+  await tapButton('Menu');
+  await tapButton('Quick start here');
+  check('the choice is still there after a reload', (await weaponsOn()).join() === 'Ballistic', (await weaponsOn()).join());
+  await weapons().getByRole('button', { name: 'All', exact: true }).tap();
+  check('"All" turns every kind on again', (await weaponsOn()).join() === 'All' && (await state((s) => s.settings.value.enemy.length === 4)));
+  await tapButton('Close the menu');
+}
+
 // ---------------------------------------------------------------- the sharp map
 
 /** How much fine detail there is in the middle of a picture. */
@@ -2217,6 +2351,7 @@ const PARTS = {
   rewind: rewinding,
   fast: fastForward,
   rest: resting,
+  plans,
   sharp: async () => {
     await sharpMap(false);
     if (options['sharp-map'] || options.online) await sharpMap(true);

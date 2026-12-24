@@ -1,4 +1,4 @@
-export { generateAttack } from './attack';
+export { ENEMY_KINDS, LIMITED_ATTACK, enemyKinds, generateAttack } from './attack';
 export { CATALOG, DEFAULT_CATALOG } from './catalog';
 export {
   CATALOG_FIELDS,

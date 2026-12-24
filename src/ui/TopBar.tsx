@@ -128,7 +128,12 @@ export interface TimelineSwitch {
   onTimeline: () => void;
 }
 
-export function TopBar({ store, onMenu, ...timeline }: TimelineSwitch & { store: Store; onMenu: () => void }) {
+export function TopBar({
+  store,
+  onMenu,
+  onSave,
+  ...timeline
+}: TimelineSwitch & { store: Store; onMenu: () => void; onSave: () => void }) {
   const phase = store.phase.value;
   const busy = store.busy.value;
   return (
@@ -137,6 +142,12 @@ export function TopBar({ store, onMenu, ...timeline }: TimelineSwitch & { store:
         <Icon name="menu" />
       </button>
       <span class="sc-phase sc-panel">{PHASE_NAMES[phase]}</span>
+      {phase === 'plan' && (
+        <button type="button" class="sc-btn sc-panel" aria-label="Save the plan" onClick={onSave}>
+          <Icon name="save" size={18} />
+          Save
+        </button>
+      )}
       <span class="sc-spacer" />
       {phase === 'run' && <TimeControls store={store} {...timeline} />}
       <span class="sc-spacer" />

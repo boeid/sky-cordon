@@ -11,6 +11,7 @@ import { attributions, theaters } from '../terrain/worldData';
 import { loadPlaces, mountGameUi } from '../ui';
 import { viewCenterFromApp } from '../ui/viewCenter';
 import { installGameHook } from './gameHook';
+import { saysWhere } from './params';
 import { QUALITY_PRESETS } from './quality';
 import type { SkyTestHook } from './testHook';
 
@@ -18,6 +19,9 @@ import type { SkyTestHook } from './testHook';
 export function startGame(app: SkyTestHook, store: Store, ui: HTMLElement): void {
   const { viewer, drawing } = app;
   attachGameScene(viewer, store);
+  // A kept plan is brought into view, as after loading one, unless the address says where to look.
+  const { sites, defences, launchers } = store.scenario.peek();
+  if (sites.length + defences.length + launchers.length > 0 && !saysWhere(window.location.search)) store.fitScenario();
   // After the scene, which moves the camera in the follow and unit views.
   skipUnseenSky(viewer);
   skipUnseenHaze(viewer);

@@ -11,6 +11,15 @@ export function HelpText() {
         or use "Generate attack". "Quick start here" does it all.
       </p>
       <p>
+        <b>Enemy weapons.</b> Above the difficulty buttons, choose which weapons a new attack uses, for example only
+        ballistic missiles. Tap more kinds to add them, or "All".
+      </p>
+      <p>
+        <b>Keep your plan.</b> The plan stays on this device when you close the game. "Save" at the top keeps a copy
+        under a name. An unsaved plan that is replaced is kept as "Previous plan". "Generate attack" keeps your sites
+        and defences, so you can use them again.
+      </p>
+      <p>
         <b>Radar fans.</b> The long-range and high-altitude batteries have two radar fans and use one at a time. A
         battery fires only into the fan that is on, and the fans never turn by themselves. While planning, tap the
         battery, choose "Fan 1" or "Fan 2" and point it with "Face..." or the turn buttons; the chosen one is on when

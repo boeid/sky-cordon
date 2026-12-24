@@ -22,6 +22,7 @@ export function safeStorage(open: () => StorageLike = () => window.localStorage)
     storage.removeItem(probe);
     return storage;
   } catch {
-    return memoryStorage();
+    // The game is told, so that it can tell the player that nothing will be kept.
+    return { ...memoryStorage(), temporary: true };
   }
 }
