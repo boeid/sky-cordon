@@ -14,10 +14,11 @@ import type {
   SimEvent,
   Simulation,
   SiteKind,
+  StandPlaces,
   StrikeOrder,
   ThreatKind,
 } from '../game';
-import type { Signal } from '@preact/signals';
+import type { ReadonlySignal, Signal } from '@preact/signals';
 
 /**
  * A lon/lat box in degrees. `west` and `east` are in [-180, 180]; `west > east`
@@ -143,6 +144,11 @@ export interface Store {
   readonly jumped: Signal<number>;
   /** True while skipToAction is working. */
   readonly skipping: Signal<boolean>;
+  /**
+   * Where the launchers of the plan's missile batteries stand; a run takes them over. A battery is
+   * missing here until the heights around it have been loaded.
+   */
+  readonly stands: ReadonlySignal<StandPlaces>;
 
   // ------------------------------------------------------------ planning
   /** Returns the new unit's id and selects it, or null when refused. */

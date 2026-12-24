@@ -10,6 +10,7 @@ import { senseThreats, switchFan } from './seeing';
 import { createWorld } from './setup';
 import { restoreState, saveState } from './snapshot';
 import type { SavedState } from './snapshot';
+import type { StandPlaces } from './stands';
 import type { HeightField } from './terrain';
 import { launchDue, moveThreats, nextLaunchTime, nextOrderStep } from './threats';
 import type { Catalog, Scenario, SimEvent, SimSnapshot, Simulation } from './types';
@@ -50,8 +51,9 @@ function idleSteps(world: World, limit: number): number {
   return next === Infinity ? 0 : Math.max(0, Math.min(limit, next - 1 - world.step));
 }
 
-export function createSimulation(scenario: Scenario, terrain: HeightField, catalog?: Catalog): Simulation {
-  const world = createWorld(scenario, terrain, catalogFor(scenario, catalog));
+/** Batteries that `stands` leaves out get their launchers placed by the terrain. */
+export function createSimulation(scenario: Scenario, terrain: HeightField, catalog?: Catalog, stands?: StandPlaces): Simulation {
+  const world = createWorld(scenario, terrain, catalogFor(scenario, catalog), stands);
   /** Time asked for that does not yet make a whole step. */
   let pending = 0;
   /** The snapshots this simulation made: another one's would not fit its units and orders. */

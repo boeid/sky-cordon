@@ -15,7 +15,7 @@ import {
   surfaceAt,
   withCatalogValue,
 } from '../../src/game';
-import type { Catalog, DefenceKind, HeightField, MissileSpec, Scenario, SimEvent, Simulation } from '../../src/game';
+import type { Catalog, DefenceKind, HeightField, LonLat, MissileSpec, Scenario, SimEvent, Simulation } from '../../src/game';
 import { HOME, at, defence, launcher, ofType, scenario, site, withHitChance } from './helpers';
 
 const BATTERIES = ['longRange', 'highAltitude', 'mediumRange', 'shortRange'] as const satisfies readonly DefenceKind[];
@@ -47,6 +47,9 @@ describe('the numbers', () => {
 
 describe('where the launchers stand', () => {
   const everywhere = (): boolean => true;
+  const away = (places: readonly LonLat[]): number[] => places.map((p) => Math.round(groundDistance(HOME, p)));
+  /** Land up to a straight coast this far east of the battery. */
+  const east = (metres: number) => (p: LonLat): boolean => p.lon < at(metres / 1000).lon;
 
   it('spreads them evenly on the ring, the first to the north-east', () => {
     for (const count of [2, 3, 4, 8]) {
@@ -66,19 +69,34 @@ describe('where the launchers stand', () => {
     expect(standPlaces({ lon: 3, lat: 4 }, 1, ask)).toEqual([{ lon: 3, lat: 4 }]);
   });
 
-  it('moves those in the sea in along their bearing, at last to the battery', () => {
+  it('leaves those on land where they are, and all of them when the battery is not on land itself', () => {
+    const ring = standPlaces(HOME, 4, everywhere);
+    expect(standPlaces(HOME, 4, () => false)).toEqual(ring);
     // The coast runs north to south, 500 m east of the battery.
-    const coast = at(0.5).lon;
-    const places = standPlaces(HOME, 4, (p) => p.lon < coast);
-    const away = places.map((p) => Math.round(groundDistance(HOME, p)));
-    // To the north-east and south-east 700 m along the bearing is 495 m east.
-    expect(away).toEqual([700, 700, 1200, 1200]);
-    expect(bearing(HOME, places[0]!)).toBeCloseTo(45, 3);
-    // An island too small for any of them.
-    expect(standPlaces(HOME, 4, (p) => groundDistance(HOME, p) < 60)).toEqual([HOME, HOME, HOME, HOME]);
-    // A battery that is in the sea itself (on a ship, so to say) keeps the whole ring.
-    const afloat = standPlaces(HOME, 4, () => false);
-    expect(afloat.map((p) => Math.round(groundDistance(HOME, p)))).toEqual([1200, 1200, 1200, 1200]);
+    expect(standPlaces(HOME, 4, east(500)).slice(1, 3)).not.toContainEqual(ring[1]);
+    expect(standPlaces(HOME, 4, east(500)).slice(2)).toEqual(ring.slice(2));
+  });
+
+  it('turns those in the sea along the ring to the nearest land', () => {
+    const places = standPlaces(HOME, 4, east(500));
+    // 500 m east on the ring is at 24.6 and at 155.4 degrees, and it tries every 7.5 degrees from its own.
+    expect(places.map((p) => Math.round(bearing(HOME, p) * 10) / 10)).toEqual([22.5, 157.5, 225, 315]);
+    expect(away(places)).toEqual([1200, 1200, 1200, 1200]);
+  });
+
+  it('looks further in only when the ring has no room left', () => {
+    // An island of 900 m: nothing on the ring, and 800 m straight ahead.
+    const island = standPlaces(HOME, 4, (p) => groundDistance(HOME, p) < 900);
+    expect(away(island)).toEqual([800, 800, 800, 800]);
+    expect(island.map((p) => Math.round(bearing(HOME, p)))).toEqual([45, 135, 225, 315]);
+  });
+
+  it('stands in the shallow water in front of the battery where there is no land', () => {
+    for (let count = 2; count <= 8; count++) {
+      const places = standPlaces(HOME, count, (p) => groundDistance(HOME, p) < 300);
+      expect(away(places)).toEqual(places.map(() => 600));
+      places.forEach((p, i) => expect(bearing(HOME, p)).toBeCloseTo((45 + (360 * i) / count) % 360, 3));
+    }
   });
 
   it('is on the ground of the run, and only batteries with missiles have any', () => {
@@ -101,13 +119,105 @@ describe('where the launchers stand', () => {
     }
   });
 
-  it('reads the sea as the run does: a height of 0 or less', () => {
+  it('takes no ripple in the water for land', () => {
     const coast = at(0.5).lon;
-    const beach: HeightField = { heightAt: (lon) => (lon < coast ? 3 : -5) };
+    const beach: HeightField = { heightAt: (lon) => (lon < coast ? 3 : 0.2 + 0.2 * Math.sin(lon * 5000)) };
     const s = scenario({ defences: [defence('d', 'mediumRange')] });
     const [d] = createSimulation(s, beach).defences;
-    expect(d!.stands.map((x) => Math.round(groundDistance(d!.pos, x.pos)))).toEqual([700, 700, 1200, 1200]);
+    expect(d!.stands.map(({ pos }) => ({ lon: pos.lon, lat: pos.lat }))).toEqual(standPlaces(HOME, 4, east(500)));
     expect(d!.stands.every((x) => x.pos.h === 3)).toBe(true);
+  });
+
+  it('is where the run is told, when it is told', () => {
+    const told = [at(0.7, 10), at(0.8, 100), at(0.9, 200), at(1, 300)];
+    const s = scenario({ defences: [defence('d', 'mediumRange'), defence('e', 'mediumRange', at(9))] });
+    const [d, e] = createSimulation(s, land, undefined, new Map([['d', told]])).defences;
+    expect(d!.stands.map(({ pos }) => pos)).toEqual(told.map((p) => ({ ...p, h: 10 })));
+    expect(e!.stands.map(({ pos }) => ({ lon: pos.lon, lat: pos.lat }))).toEqual(standPlaces(at(9), 4, everywhere));
+  });
+});
+
+/** What holds for any coast. Returns how many stand in the water. */
+function checkPlaces(count: number, isLand: (p: LonLat) => boolean, what: string): number {
+  let asked = 0;
+  const ask = (p: LonLat): boolean => (asked++, isLand(p));
+  const places = standPlaces(HOME, count, ask);
+  expect(asked, what).toBeLessThanOrEqual(201);
+  expect(places, what).toEqual(standPlaces(HOME, count, isLand));
+  expect(places, what).toHaveLength(count);
+  const between = Math.round(48 / count);
+  /** Everywhere a launcher looks for land. */
+  const tried = [1.2, 1, 0.8, 0.6].flatMap((km) =>
+    Array.from({ length: count * between }, (_, i) => at(km, 45 + (360 * i) / (count * between))),
+  );
+  const near = Math.min(...places.map((p) => groundDistance(HOME, p)));
+  const apart = Math.min(...places.flatMap((p, i) => places.slice(i + 1).map((q) => groundDistance(p, q))));
+  expect(near, what).toBeGreaterThan(599.9);
+  expect(apart, what).toBeGreaterThan(449.9);
+  let wet = 0;
+  places.forEach((p, i) => {
+    const bearingDeg = 45 + (360 * i) / count;
+    const own = at(1.2, bearingDeg);
+    if (isLand(own)) expect(p, what).toEqual(own);
+    if (isLand(p)) return;
+    wet++;
+    expect(groundDistance(p, at(0.6, bearingDeg)), what).toBeLessThan(0.1);
+    const room = tried.some((q) => isLand(q) && places.every((r, j) => j === i || groundDistance(q, r) >= 450));
+    expect(room, `${what}: launcher ${i + 1} is in the water beside free land`).toBe(false);
+  });
+  return wet;
+}
+
+describe('launchers on any coast', () => {
+  const COUNTS = [2, 3, 4, 5, 6, 7, 8];
+  /** East and north of the battery, metres. */
+  const local = (p: LonLat): [number, number] => {
+    const [d, b] = [groundDistance(HOME, p), (bearing(HOME, p) * Math.PI) / 180];
+    return [d * Math.sin(b), d * Math.cos(b)];
+  };
+
+  it('all stand on land where the coast is straight, however near', () => {
+    for (const count of COUNTS) {
+      for (let bearingDeg = 0; bearingDeg < 360; bearingDeg += 11) {
+        const [x, y] = [Math.sin((bearingDeg * Math.PI) / 180), Math.cos((bearingDeg * Math.PI) / 180)];
+        for (const metres of [1, 50, 200, 400, 600, 700, 850, 1000, 1150, 1199]) {
+          const what = `${count} launchers, the sea ${metres} m away at ${bearingDeg} degrees`;
+          const wet = checkPlaces(count, (p) => local(p)[0] * x + local(p)[1] * y < metres, what);
+          expect(wet, what).toBe(0);
+        }
+      }
+    }
+  }, 60_000);
+
+  it('keep apart in bays, on capes and on small islands', () => {
+    for (const count of COUNTS) {
+      for (const width of [100, 250, 500, 800, 1100]) {
+        // A bay that reaches in from the east as far as 100 m from the battery, and a cape the other way round.
+        checkPlaces(count, (p) => local(p)[0] < 100 || Math.abs(local(p)[1]) > width, `${count}, bay of ${width} m`);
+        checkPlaces(count, (p) => local(p)[0] < 100 && Math.abs(local(p)[1]) < width, `${count}, cape of ${width} m`);
+        const wet = checkPlaces(count, (p) => groundDistance(HOME, p) < width, `${count}, island of ${width} m`);
+        expect(wet).toBe(width < 600 ? count : 0);
+      }
+    }
+  });
+
+  it('keep apart on random coasts', () => {
+    const rng = mulberry32(5);
+    let coasts = 0;
+    let wet = 0;
+    while (coasts < 300) {
+      const waves = Array.from({ length: 5 }, () => [rng() * 6 - 3, rng() * 6 - 3, rng() * 7] as const);
+      const isLand = (p: LonLat): boolean => {
+        const [x, y] = local(p);
+        return waves.reduce((sum, [a, b, c]) => sum + Math.sin((a * x + b * y) / 1000 + c), 0) > 0;
+      };
+      if (!isLand(HOME)) continue;
+      coasts++;
+      const count = 2 + Math.floor(rng() * 7);
+      wet += checkPlaces(count, isLand, `random coast ${coasts}, ${count} launchers`);
+    }
+    // Hardly any has to stand in the water while there is land about.
+    expect(wet).toBeLessThan(60);
   });
 });
 

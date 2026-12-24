@@ -52,10 +52,11 @@ or, for the version that ships: `npm run build`, then `npm run preview` (http://
   its panel. It takes 10 seconds (a number in the unit editor), and meanwhile the battery sees nothing
   and does not fire. On the map a solid fan is being looked through, a dashed one is not.
 - **Launchers:** every missile battery has four launchers on a ring of 1.2 km around its radar, with four
-  missiles on each. Each fires and reloads by itself, so a battery with four targets fires from all four
-  within about a second; no more than eight of its missiles fly at once. The launchers show on the map
-  when you zoom in, and in a run the battery's panel says what is left on each. How many launchers,
-  missiles for each and missiles at once (*Channels*) are numbers in the unit editor.
+  missiles on each; at a shore they keep to the land. Each fires and reloads by itself, so a battery with
+  four targets fires from all four within about a second; no more than eight of its missiles fly at once.
+  The launchers show on the map when you zoom in, those of the selected battery outlined in yellow, and
+  in a run the battery's panel says what is left on each. How many launchers, missiles for each and
+  missiles at once (*Channels*) are numbers in the unit editor.
 - **Working together:** missile batteries share out the threats, so that no two go for the same one
   (two when you give it priority). The most urgent goes to the battery best placed for it; one whose
   launchers all reload, or that has its hands full, leaves its threats to any other that can reach
@@ -129,7 +130,7 @@ and the globe, checks the result of each step, and writes numbered screenshots t
 control that is too small, covered or off screen.
 
 Its parts are `editing`, `game` (one game from quick start to report, then the
-launchers of a battery), `numbers` (speeds, palette),
+launchers of a battery and of batteries on the shore), `numbers` (speeds, palette),
 `fan` (the two radar fans: pointing, saving, changing in a run, going back),
 `rewind`, `fast` (240x, skipping), `rest` (how often the globe is drawn when nothing happens),
 `plans` (the plan kept and saved, the choice of enemy weapons), `panels` (what the player makes small
@@ -191,8 +192,11 @@ The same scenario, seed and numbers always play out the same way, unless the pla
   second late. The sky and the haze over the ground are left out while they would not show
   (`src/scene/unseenSky.ts`).
 - In the code a battery's launchers are called *stands* (`src/game/stands.ts`), because *launchers* are
-  Red's. None stands in the sea: a run tells that from its own heights, planning from the globe as it
-  is drawn (`src/scene/game/standPlaces.ts`), so on a coast one can move when the run starts.
+  Red's. One that would stand in the sea turns along the ring to the nearest land, or moves nearer, never
+  below 600 m; on a small island it stands in the shallow water. The store works the places out once
+  (`src/state/standBook.ts`), from the finest heights around the battery, and both the map and the run
+  take them from there, so none moves when the run starts. Without heights all are on the ring. RUN
+  waits for them, but no longer than 3 seconds; then the heights of the run have to do.
 - A run can go back because the simulation is deterministic: `src/state/timeline.ts` keeps snapshots
   and the player's orders, and plays forward again from the nearest one.
 - The rules use heights from `loadHeightField`, the globe draws its own mesh; the two can differ by

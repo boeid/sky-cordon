@@ -1,165 +1,154 @@
-import { describe, expect, it } from 'vitest';
+/** The launchers on the map. The layer is real, with real Cesium billboards; only the viewer around it is a stand-in. */
+import { BillboardCollection, Cartesian3, SceneMode, SceneTransforms } from 'cesium';
+import type { Cartesian2 } from 'cesium';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { bearing, createSimulation, destination, groundDistance } from '../../src/game';
-import type { HeightField, LonLat } from '../../src/game';
+import { destination, standPlaces } from '../../src/game';
+import type { DefenceState, LonLat, ScenarioDefence, StandPlaces } from '../../src/game';
+import type { IconId } from '../../src/scene/game/iconKeys';
+import type { Kit } from '../../src/scene/game/kit';
 import { hitRadius, pickNearest } from '../../src/scene/game/pick';
-import { PlanPlaces, STAND_TAP_BIAS, nameFade, showDistance, standOpacity } from '../../src/scene/game/standPlaces';
+import { STAND_TAP_BIAS, nameFade, showDistance, standOpacity } from '../../src/scene/game/standPlaces';
+import type { NameBox } from '../../src/scene/game/standPlaces';
+import { StandsLayer } from '../../src/scene/game/stands';
 
 const HOME: LonLat = { lon: 10, lat: 45 };
-const NEAR = 10_000;
-
-/** A globe whose tiles can be exchanged under the launchers. */
-function globe(first: HeightField['heightAt']) {
-  const ground = {
-    heightAt: first as (lon: number, lat: number) => number | undefined,
-    tiles: true,
-    looks: 0,
-    height(lon: number, lat: number) {
-      this.looks++;
-      return this.heightAt(lon, lat);
-    },
-    settled() {
-      return this.tiles;
-    },
-  };
-  const plan = new PlanPlaces(ground);
-  const ask = (now = 0, distanceM = NEAR, pos = HOME, count = 4) => {
-    plan.beginFrame();
-    return plan.get('d', pos, count, distanceM, now);
-  };
-  return { ground, plan, ask };
-}
-
-const away = (places: readonly LonLat[] | null): number[] => (places ?? []).map((p) => Math.round(groundDistance(HOME, p)));
-/** The sea begins this far east of the battery. */
-const coast = (eastM: number, landM = 30): HeightField['heightAt'] => {
-  const edge = destination(HOME, 90, eastM).lon;
-  return (lon) => (lon < edge ? landM : 0);
-};
 
 describe('when a launcher is drawn', () => {
   it('only shows clear of the symbol of its battery, and fades in', () => {
-    expect([0, 34, 40, 46, 500].map(standOpacity)).toEqual([0, 0, 0.5, 1, 1]);
+    expect([0, 34, 40, 46, 500].map((px) => standOpacity(px, 1200))).toEqual([0, 0, 0.5, 1, 1]);
     // Never cut off by the distance before it has faded out: at the very edge of the picture too.
     const scale = 792;
     expect((1200 * scale * 1.35) / (showDistance(scale) - 1200)).toBeLessThan(34);
   });
+
+  it('shows with the others of its battery when it stands nearer', () => {
+    expect([17, 20, 23].map((px) => standOpacity(px, 600))).toEqual([0, 0.5, 1]);
+  });
 });
 
-it('a launcher behind the name of its battery is faint, and solid again beside and below it', () => {
-  const name = { top: 14, half: 60 };
-  expect(nameFade(50, 40, null)).toBe(1);
-  for (const [dx, dy] of [[0, 20], [-55, 18], [56, 25]] as const) expect(nameFade(dx, dy, name)).toBeCloseTo(0.3, 9);
-  for (const [dx, dy] of [[64, 20], [-70, 20], [0, 33], [0, -40], [40, 60]] as const) expect(nameFade(dx, dy, name)).toBe(1);
-  expect(nameFade(60, 20, name)).toBeCloseTo(0.65, 9);
+it('a launcher behind any name is faint, and solid again beside and below it', () => {
+  const names = [{ x: 300, top: 114, half: 60 }, { x: 500, top: 40, half: 20 }];
+  expect(nameFade(350, 140, [])).toBe(1);
+  for (const [x, y] of [[300, 120], [245, 118], [356, 125], [505, 45]] as const) expect(nameFade(x, y, names)).toBeCloseTo(0.3, 9);
+  for (const [x, y] of [[364, 120], [230, 120], [300, 133], [300, 60], [500, 70]] as const) expect(nameFade(x, y, names)).toBe(1);
+  expect(nameFade(360, 120, names)).toBeCloseTo(0.65, 9);
 });
 
-describe('where launchers stand while planning', () => {
-  it('is where a run puts them, inland, at a coast and on a low shore', () => {
-    for (const heightAt of [(): number => 100, coast(500), coast(300, 5), coast(500, 0.4), (): number => 0]) {
-      const { ask } = globe(heightAt);
-      const scenario = { version: 1 as const, name: '', seed: 1, sites: [], launchers: [], defences: [{ id: 'd', kind: 'longRange' as const, pos: HOME, mode: 'auto' as const }] };
-      const run = createSimulation(scenario, { heightAt }).defences[0]!.stands.map((s) => ({ lon: s.pos.lon, lat: s.pos.lat }));
-      expect(ask()).toEqual(run);
+describe('the launchers on the map', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const battery = (id: string, pos: LonLat = HOME): ScenarioDefence => ({ id, kind: 'longRange', pos, mode: 'auto' });
+  const ring = (pos: LonLat, count = 4): LonLat[] => standPlaces(pos, count, () => true);
+  const known = (...list: ScenarioDefence[]): StandPlaces => new Map(list.map((d) => [d.id, ring(d.pos)]));
+
+  /** Looks straight down on `HOME`: 20 m to a pixel. */
+  function map() {
+    const collections: BillboardCollection[] = [];
+    const icons = new Map<unknown, string>();
+    const names: NameBox[] = [];
+    const scene = {
+      primitives: { add: (c: BillboardCollection) => (collections.push(c), c), remove: () => true },
+      frameState: { mode: SceneMode.SCENE3D },
+      updateHeight: () => () => undefined,
+      getHeight: () => 0,
+      canvas: { clientWidth: 900, clientHeight: 400 },
+    };
+    const kit = {
+      viewer: { scene, camera: { positionWC: Cartesian3.fromDegrees(HOME.lon, HOME.lat, 9000), frustum: {} } },
+      ground: { height: () => 0, now: () => 0 },
+      setIcon: (billboard: unknown, id: IconId) => icons.set(billboard, id.type === 'mark' ? id.mark : ''),
+    } as unknown as Kit;
+    const middle = Cartesian3.fromDegrees(HOME.lon, HOME.lat);
+    const east = destination(HOME, 90, 1000);
+    const right = Cartesian3.normalize(Cartesian3.subtract(Cartesian3.fromDegrees(east.lon, east.lat), middle, new Cartesian3()), new Cartesian3());
+    const up = Cartesian3.normalize(Cartesian3.cross(middle, right, new Cartesian3()), new Cartesian3());
+    vi.spyOn(SceneTransforms, 'worldToWindowCoordinates').mockImplementation((_, place, result) => {
+      const from = Cartesian3.subtract(place, middle, new Cartesian3());
+      return Object.assign(result as Cartesian2, { x: 450 + Cartesian3.dot(from, right) / 20, y: 200 - Cartesian3.dot(from, up) / 20 });
+    });
+    const layer = new StandsLayer(kit, () => names);
+    const billboards = () => Array.from({ length: collections[0]!.length }, (_, i) => collections[0]!.get(i));
+    const shown = () => billboards().filter((b) => b.show).map((b) => ({ icon: icons.get(b), alpha: b.color.alpha }));
+    return { layer, names, shown, billboards };
+  }
+
+  it('come as soon as the store knows them, and go with their battery', () => {
+    const { layer, shown } = map();
+    const d = battery('d');
+    layer.sync([d], null, new Map(), null);
+    layer.update();
+    expect(shown()).toEqual([]);
+    layer.sync([d], null, known(d), null);
+    layer.update();
+    expect(shown()).toEqual(Array(4).fill({ icon: 'stand', alpha: 1 }));
+    layer.sync([], null, new Map(), null);
+    layer.update();
+    expect(shown()).toEqual([]);
+  });
+
+  it('have no symbols when there is only one: it is at the battery', () => {
+    const { layer, billboards } = map();
+    const d = battery('d');
+    for (const count of [1, 2]) {
+      layer.sync([d], null, new Map([['d', ring(HOME, count)]]), 'd');
+      layer.update();
+      expect(billboards()).toHaveLength(count === 1 ? 0 : 2);
     }
-    // The sea as it is drawn is not quite flat.
-    const { ask } = globe((lon, lat) => coast(500)(lon, lat) || 0.002);
-    expect(away(ask())).toEqual([700, 700, 1200, 1200]);
   });
 
-  it('does not wait for map tiles where all is plainly land', () => {
-    const { ground, ask } = globe(() => 100);
-    ground.tiles = false;
-    expect(away(ask())).toEqual([1200, 1200, 1200, 1200]);
-  });
-
-  it('waits for them at a coast, but not for ever', () => {
-    const { ground, ask } = globe(coast(500));
-    ground.tiles = false;
-    expect(ask(0)).toBeNull();
-    expect(ask(3000)).toBeNull();
-    ground.tiles = true;
-    expect(away(ask(3100))).toEqual([700, 700, 1200, 1200]);
-
-    const slow = globe(coast(500));
-    slow.ground.tiles = false;
-    slow.ground.heightAt = () => undefined;
-    expect(slow.ask(0)).toBeNull();
-    // Nothing at all is known: as if on land.
-    expect(away(slow.ask(4100))).toEqual([1200, 1200, 1200, 1200]);
-  });
-
-  it('keeps a place while the map changes under it', () => {
-    const { ground, ask } = globe(coast(500));
-    const first = ask();
-    for (const [i, east] of [900, 100, 700, 50].entries()) {
-      ground.tiles = i % 2 === 0;
-      ground.heightAt = coast(east);
-      expect(ask(i * 5000, NEAR / (1 + i / 2))).toBe(first);
+  it('stay the same symbols when a run starts and ends', () => {
+    const { layer, billboards } = map();
+    const d = battery('d');
+    layer.sync([d], null, known(d), null);
+    layer.update();
+    const moved = billboards().map((b) => vi.spyOn(b, 'position', 'set'));
+    const live = { id: 'd', alive: true, stands: ring(HOME).map((p) => ({ pos: { ...p, h: 7 }, ammo: 4 })) } as unknown as DefenceState;
+    for (const run of [[live], null]) {
+      layer.sync([d], run, known(d), null);
+      layer.update();
+      expect(billboards()).toHaveLength(4);
+      expect(billboards().every((b) => b.show)).toBe(true);
     }
+    for (const set of moved) expect(set).not.toHaveBeenCalled();
   });
 
-  it('looks once more from much nearer, when all tiles are there', () => {
-    const { ground, ask } = globe(coast(800));
-    const first = ask(0, 30_000);
-    ground.heightAt = coast(500);
-    ground.tiles = false;
-    expect(ask(1, 5000)).toBe(first);
-    ground.tiles = true;
-    const second = ask(2, 5000);
-    expect(away(second)).toEqual([700, 700, 1200, 1200]);
-    const looks = ground.looks;
-    expect(ask(3, 4000)).toBe(second);
-    expect(ground.looks).toBe(looks);
-    // Looked at again, with nothing new: the very same list, so nothing is drawn afresh.
-    expect(ask(4, 1500)).toBe(second);
-    expect(ground.looks).toBeGreaterThan(looks);
+  it('are outlined while their battery is selected, empty ones too', () => {
+    const { layer, shown } = map();
+    const [d, e] = [battery('d'), battery('e', destination(HOME, 90, 4000))];
+    const live = [d, e].map(({ id, pos }) => ({ id, alive: true, stands: ring(pos).map((p, i) => ({ pos: p, ammo: i })) }));
+    layer.sync([d, e], live as unknown as DefenceState[], known(d, e), 'd');
+    layer.update();
+    expect(shown().map((s) => s.icon)).toEqual([
+      'standChosenEmpty', 'standChosen', 'standChosen', 'standChosen',
+      'standEmpty', 'stand', 'stand', 'stand',
+    ]);
+    layer.sync([d, e], null, known(d, e), 'e');
+    layer.update();
+    expect(shown().map((s) => s.icon)).toEqual([...Array(4).fill('stand'), ...Array(4).fill('standChosen')]);
   });
 
-  it('follows its battery, a new number of launchers, and a battery that comes into view again', () => {
-    const { ground, plan, ask } = globe(() => 100);
-    const first = ask()!;
-    const there = destination(HOME, 90, 5000);
-    const moved = ask(1, NEAR, there)!;
-    moved.forEach((p, i) => expect(bearing(there, p)).toBeCloseTo(bearing(HOME, first[i]!), 1));
-    expect(ask(2, NEAR, there, 8)).toHaveLength(8);
-    expect(ask(3, NEAR, there, 1)).toEqual([there]);
-    const before = ask(4);
-    ground.heightAt = coast(500);
-    expect(ask(5)).toBe(before);
-    plan.leave('d');
-    expect(away(ask(6))).toEqual([700, 700, 1200, 1200]);
+  it('are faint behind the name of another battery', () => {
+    const { layer, names, shown } = map();
+    const d = battery('d');
+    layer.sync([d], null, known(d), null);
+    // The first launcher is 1200 m to the north-east: 42 pixels right and up.
+    names.push({ x: 540, top: 150, half: 60 });
+    layer.update();
+    expect(shown().map((s) => Math.round(s.alpha * 100) / 100)).toEqual([0.3, 1, 1, 1]);
   });
 
-  it('takes over what a run says, and keeps it', () => {
-    const { ground, plan, ask } = globe(() => 100);
-    const first = ask()!;
-    plan.learn('d', HOME, first.map((p) => ({ ...p })));
-    // Nothing new: the very same list, so nothing is drawn afresh.
-    expect(ask()).toBe(first);
-    const said = first.map((p, i) => (i === 0 ? HOME : p));
-    plan.learn('d', HOME, said);
-    ground.heightAt = coast(500);
-    plan.leave('d');
-    plan.forget();
-    expect(ask(1, 10)).toBe(said);
-    plan.keepOnly(new Set());
-    expect(away(ask(2))).toEqual([700, 700, 1200, 1200]);
-  });
-
-  it('spreads the work for many batteries over some frames', () => {
-    const { ground, plan } = globe(coast(500));
-    const cities = Array.from({ length: 200 }, (_, i) => ({ id: `d${i}`, pos: { lon: HOME.lon, lat: HOME.lat + i / 10 } }));
-    let most = 0;
+  it('come up over some frames when there are many, and it says so', () => {
+    const { layer, shown } = map();
+    const many = Array.from({ length: 20 }, (_, i) => battery(`d${i}`, destination(HOME, i * 18, 3000)));
+    layer.sync(many, null, known(...many), null);
     let frames = 0;
-    for (let left = 200; left > 0 && frames < 100; frames++) {
-      const looks = ground.looks;
-      plan.beginFrame();
-      left = cities.filter((c) => plan.get(c.id, c.pos, 4, NEAR, frames) === null).length;
-      most = Math.max(most, ground.looks - looks);
-    }
-    expect(frames).toBe(25);
-    expect(most).toBeLessThan(200);
+    do {
+      layer.update();
+      frames++;
+    } while (layer.building);
+    expect(frames).toBe(4);
+    expect(shown()).toHaveLength(80);
   });
 });
 

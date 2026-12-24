@@ -40,7 +40,7 @@ export function contains(b: Bounds, lon: number, lat: number): boolean {
 }
 
 /** The longer side of the box in degrees of arc. */
-function extent(b: Bounds): number {
+export function extent(b: Bounds): number {
   const lonSpan = b.west <= b.east ? b.east - b.west : 360 + b.east - b.west;
   const middle = ((b.south + b.north) / 2) * (Math.PI / 180);
   return Math.max(b.north - b.south, lonSpan * Math.cos(middle));

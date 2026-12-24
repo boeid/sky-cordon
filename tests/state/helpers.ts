@@ -25,6 +25,7 @@ export class MemoryStorage implements StorageLike {
 export interface Harness {
   store: Store;
   storage: MemoryStorage;
+  /** The terrain asked for, without the small boxes around batteries that tell where their launchers stand. */
   loads: Bounds[];
 }
 
@@ -35,7 +36,7 @@ export function harness(options: Partial<StoreDeps> & { storage?: MemoryStorage;
   let n = 0;
   const store = createStore({
     loadHeightField: (bounds) => {
-      loads.push(bounds);
+      if (bounds.north - bounds.south > 0.4) loads.push(bounds);
       return Promise.resolve(options.terrain ?? flatTerrain(10));
     },
     random: () => (++n % 97) / 97,
