@@ -48,6 +48,12 @@ export function attachGameScene(viewer: Viewer, store: Store): () => void {
     void [store.scenario.value, store.catalog.value, store.selection.value, store.settings.value];
     void [store.phase.value, store.sim.value, store.coverage.value];
     stale = true;
+    scene.requestRender();
+  });
+  // These need no redrawing of the plan, but a picture.
+  const unsubscribeFrames = effect(() => {
+    void [store.frame.value, store.cameraCommand.value, store.cameraMode.value];
+    scene.requestRender();
   });
   const unsubscribeEvents = store.onEvents((events) => {
     effects.follow(store.sim.peek());
@@ -118,11 +124,13 @@ export function attachGameScene(viewer: Viewer, store: Store): () => void {
     flying.orient();
     effects.update(now);
     overlays.update(now);
+    // Bursts run by the wall clock, also while the run is paused, and new shapes are built over some frames.
+    if (effects.running || overlays.building) scene.requestRender();
   }
 
   let failed = false;
   const removeFrameListener = scene.preRender.addEventListener(() => {
-    // An error let out of here would stop Cesium's rendering for good.
+    // An error let out of here would keep the whole globe from being drawn.
     try {
       update();
     } catch (error) {
@@ -172,6 +180,7 @@ export function attachGameScene(viewer: Viewer, store: Store): () => void {
 
   return () => {
     unsubscribe();
+    unsubscribeFrames();
     unsubscribeEvents();
     unsubscribeJumps();
     unsubscribeReached();

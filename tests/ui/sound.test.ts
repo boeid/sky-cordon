@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { createSynth, soundsFor } from '../../src/audio';
+import { REST_AFTER_MS } from '../../src/audio/synth';
 
 /** Just enough of an AudioContext to count the oscillators started. */
 function fakeContext(started: { count: number }): AudioContext {
@@ -44,5 +45,29 @@ describe('sound', () => {
     time = 2000;
     synth.play('blip');
     expect(started.count).toBe(2);
+  });
+
+  it('lets the sound hardware rest when nothing has been heard for a while', () => {
+    vi.useFakeTimers();
+    try {
+      const context = { ...fakeContext({ count: 0 }) } as { state: string } & AudioContext;
+      const set = (state: string) => async () => void Object.assign(context, { state });
+      Object.assign(context, { suspend: set('suspended'), resume: set('running') });
+      let time = 0;
+      const synth = createSynth({ enabled: () => true, createContext: () => context, now: () => time });
+      synth.unlock();
+      vi.advanceTimersByTime(REST_AFTER_MS - 1);
+      synth.play('impact');
+      vi.advanceTimersByTime(REST_AFTER_MS - 1);
+      expect(context.state).toBe('running');
+      vi.advanceTimersByTime(1);
+      expect(context.state).toBe('suspended');
+      time = 10_000;
+      synth.play('launch');
+      expect(context.state).toBe('running');
+      synth.close();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

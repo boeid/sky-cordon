@@ -61,6 +61,11 @@ class Swapped {
     }
   }
 
+  /** The next shape is not ready yet. */
+  get building(): boolean {
+    return this.next !== null;
+  }
+
   update(): void {
     if (!this.next?.ready) return;
     this.discard(this.current);
@@ -191,6 +196,11 @@ export class PlanOverlays {
     this.edge = new Swapped(kit);
     this.routes = new Swapped(kit);
     this.arcLines = kit.viewer.scene.primitives.add(new PolylineCollection()) as PolylineCollection;
+  }
+
+  /** Some shape is being made, which takes frames. */
+  get building(): boolean {
+    return [this.rings, this.dashes, this.routes, this.fill, this.edge].some((shape) => shape.building);
   }
 
   /** `names` writes "Fan 1" and "Fan 2" into the selected unit's fans. */

@@ -164,11 +164,14 @@ async function main() {
           report.fps = await page.evaluate(
             (ms) =>
               new Promise((resolve) => {
-                const { scene } = window.__sky.viewer;
+                const { viewer, drawing } = window.__sky;
                 let frames = 0;
                 const start = performance.now();
-                const remove = scene.postRender.addEventListener(() => {
+                // At rest the globe is drawn twice a second: measure what it could do.
+                drawing.rhythm.moved();
+                const remove = viewer.scene.postRender.addEventListener(() => {
                   frames++;
+                  drawing.rhythm.moved();
                 });
                 setTimeout(() => {
                   remove();
@@ -202,7 +205,13 @@ async function main() {
 
     // Let two more frames reach the screen, then capture whatever is there (also on failure: it helps debugging).
     await page
-      .evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(null)))))
+      .evaluate(
+        () =>
+          new Promise((resolve) => {
+            window.__sky?.viewer.scene.requestRender();
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve(null)));
+          }),
+      )
       .catch(() => undefined);
     mkdirSync(path.dirname(options.out), { recursive: true });
     const png = await page.screenshot({ path: options.out, type: 'png' });

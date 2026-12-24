@@ -1,0 +1,32 @@
+import { Cartesian2, Cartesian3, Ellipsoid, IntersectionTests, Ray, type Viewer } from 'cesium';
+
+/** A little inside the real globe, for land below sea level at the horizon. */
+const SOLID = Ellipsoid.fromCartesian3(Cartesian3.subtract(Ellipsoid.WGS84.radii, new Cartesian3(2000, 2000, 2000), new Cartesian3()));
+
+/**
+ * Whether no sky can be in view: the globe is behind all four corners. Its outline is
+ * convex, so it is then behind everything between them too.
+ */
+export function globeFillsView(pickRay: (at: Cartesian2) => Ray | undefined, width: number, height: number): boolean {
+  return [0, width].every((x) =>
+    [0, height].every((y) => {
+      const ray = pickRay(new Cartesian2(x, y));
+      return ray !== undefined && IntersectionTests.rayEllipsoid(ray, SOLID) !== undefined;
+    }),
+  );
+}
+
+/**
+ * Leaves out the sky while the globe hides all of it, which looks the same. Cesium draws it
+ * regardless, and the glow of the air alone is 65,000 corners with a long sum at each: more
+ * work than the rest of the picture. Call it after whatever moves the camera at the start of
+ * a frame, or the sky comes a frame late.
+ */
+export function skipUnseenSky(viewer: Viewer): void {
+  const { scene, camera } = viewer;
+  scene.preRender.addEventListener(() => {
+    const show = !globeFillsView((at) => camera.getPickRay(at), scene.canvas.clientWidth, scene.canvas.clientHeight);
+    if (scene.skyAtmosphere) scene.skyAtmosphere.show = show;
+    if (scene.skyBox) scene.skyBox.show = show;
+  });
+}

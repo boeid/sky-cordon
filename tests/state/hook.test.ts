@@ -1,7 +1,9 @@
+import { signal } from '@preact/signals';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { installGameHook } from '../../src/app/gameHook';
-import { startGameLoop } from '../../src/state';
+import { createGameClock } from '../../src/state';
+import type { Phase, TimeScale } from '../../src/state';
 import { harness } from './helpers';
 
 afterEach(() => {
@@ -39,28 +41,41 @@ describe('game hook', () => {
   });
 });
 
-describe('game loop', () => {
-  it('ticks with the real time passed and rests while hidden', () => {
-    const frames: ((time: number) => void)[] = [];
-    const page = { hidden: false, addEventListener: vi.fn(), removeEventListener: vi.fn() };
-    const cancel = vi.fn();
-    vi.stubGlobal('document', page);
-    vi.stubGlobal('requestAnimationFrame', (f: (time: number) => void) => frames.push(f));
-    vi.stubGlobal('cancelAnimationFrame', cancel);
-    const tick = vi.fn();
-    const stop = startGameLoop({ tick });
-    const frame = (time: number): void => frames.shift()!(time);
-    frame(1000);
-    frame(1100);
-    frame(9000);
-    page.hidden = true;
-    frame(9100);
-    page.hidden = false;
-    frame(20_000);
-    frame(20_050);
-    expect(tick.mock.calls.map((c) => c[0] as number)).toEqual([0.1, 0.25, 0.05]);
-    stop();
-    expect(cancel).toHaveBeenCalled();
-    expect(page.removeEventListener).toHaveBeenCalled();
+describe('game clock', () => {
+  function clock(phase: Phase = 'run') {
+    const store = { tick: vi.fn(), phase: signal(phase), timeScale: signal<TimeScale>(1), skipping: signal(false) };
+    return { store, clock: createGameClock(store) };
+  }
+
+  it('ticks with the real time passed, and leaves out stalls and rests', () => {
+    const { store, clock: c } = clock();
+    c.frame(1000);
+    c.frame(1100);
+    c.frame(9000);
+    c.rest();
+    c.frame(20_000);
+    c.frame(20_050);
+    expect(store.tick.mock.calls.map((call) => call[0] as number)).toEqual([0.1, 0.25, 0.05]);
+  });
+
+  it('keeps the same time at 30 pictures a second as at 60', () => {
+    for (const step of [1000 / 30, 1000 / 60, 1000 / 90]) {
+      const { store, clock: c } = clock();
+      for (let time = 0; time <= 10_000.5; time += step) c.frame(time);
+      expect(store.tick.mock.calls.reduce((sum, call) => sum + (call[0] as number), 0)).toBeCloseTo(10, 1);
+    }
+  });
+
+  it('wants more steps than pictures only for a fast run or a skip', () => {
+    const { store, clock: c } = clock();
+    expect(c.eager()).toBe(false);
+    store.timeScale.value = 240;
+    expect(c.eager()).toBe(true);
+    store.timeScale.value = 0;
+    expect(c.eager()).toBe(false);
+    store.skipping.value = true;
+    expect(c.eager()).toBe(true);
+    store.phase.value = 'report';
+    expect(c.eager()).toBe(false);
   });
 });

@@ -10,6 +10,9 @@ export const MIN_GAP_MS: Readonly<Record<SoundName, number>> = {
   impact: 120,
 };
 
+/** Longer than the longest sound. A silent audio context still keeps the phone's sound hardware awake. */
+export const REST_AFTER_MS = 3000;
+
 export interface Synth {
   /** Creates or wakes the audio context. Call it from a user gesture. */
   unlock(): void;
@@ -71,6 +74,17 @@ export function createSynth(options: SynthOptions): Synth {
   let context: AudioContext | null = null;
   let master: GainNode | null = null;
   const lastPlayed = new Map<SoundName, number>();
+  let resting: ReturnType<typeof setTimeout> | undefined;
+
+  const suspend = (): void => {
+    if (context?.state === 'running') void context.suspend();
+  };
+  /** Wakes the context for a sound, and lets it rest again some time after the last one. */
+  const wake = (): void => {
+    if (context?.state === 'suspended') void context.resume();
+    clearTimeout(resting);
+    resting = setTimeout(suspend, REST_AFTER_MS);
+  };
 
   return {
     unlock() {
@@ -83,7 +97,7 @@ export function createSynth(options: SynthOptions): Synth {
           master.gain.value = 0.5;
           master.connect(context.destination);
         }
-        if (context.state === 'suspended') void context.resume();
+        wake();
       } catch {
         context = null;
       }
@@ -94,12 +108,12 @@ export function createSynth(options: SynthOptions): Synth {
       const t = clock();
       if (t - (lastPlayed.get(name) ?? -Infinity) < MIN_GAP_MS[name]) return;
       lastPlayed.set(name, t);
+      wake();
       VOICES[name](context, master);
     },
-    suspend() {
-      if (context?.state === 'running') void context.suspend();
-    },
+    suspend,
     close() {
+      clearTimeout(resting);
       void context?.close();
       context = null;
       master = null;

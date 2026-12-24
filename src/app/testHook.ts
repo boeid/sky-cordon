@@ -1,6 +1,7 @@
 import type { Viewer } from 'cesium';
 
 import type { DetailState } from '../scene/detailImagery';
+import type { Drawing } from '../scene/drawLoop';
 import type { BaseImagerySource } from '../scene/imagery';
 import type { CameraView, Quality, TerrainMode } from './params';
 
@@ -22,6 +23,8 @@ export interface SkyTestHook {
   /** Resolves when imagery and terrain are attached and the first view is set; rejects if start-up fails. */
   ready: Promise<void>;
   viewer: Viewer;
+  /** When the globe is drawn. `viewer.scene.requestRender()` asks for pictures for the next second. */
+  drawing: Drawing;
   /** Moves the camera instantly. Degrees and metres; omitted fields keep their current value. */
   setCamera(view: Partial<CameraView>): void;
   /** Resolves true when every tile for the current view is loaded and drawn, false after `timeoutMs` (default 30 s). */
