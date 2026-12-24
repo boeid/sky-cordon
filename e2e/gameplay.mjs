@@ -102,12 +102,16 @@ const tapTab = (name) => page.getByRole('tab', { name, exact: true }).tap();
 /** Reads the store: `read` runs in the page and gets the store and the argument. */
 const state = (read, arg) =>
   page.evaluate(([code, a]) => new Function('s', 'a', `return (${code})(s, a)`)(window.__sky.game.store, a), [read.toString(), arg ?? null]);
+/** Waits for so many pictures of the globe. It is drawn twice a second at rest, so they are asked for, as if the map moved. */
 const frames = (n = 3) =>
   page.evaluate(
     (count) =>
       new Promise((resolve) => {
+        const { viewer, drawing } = window.__sky;
         let left = count;
-        const remove = window.__sky.viewer.scene.postRender.addEventListener(() => {
+        drawing.rhythm.moved();
+        const remove = viewer.scene.postRender.addEventListener(() => {
+          drawing.rhythm.moved();
           if (--left <= 0) {
             remove();
             resolve();
@@ -1820,6 +1824,62 @@ async function fastForward() {
   await tapButton('END');
 }
 
+/** The globe is drawn about twice a second while nothing happens, and at once when something does. */
+async function resting() {
+  const drawnIn5s = () =>
+    page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          let count = 0;
+          const remove = window.__sky.viewer.scene.postRender.addEventListener(() => count++);
+          setTimeout(() => (remove(), resolve(count)), 5000);
+        }),
+    );
+  const quiet = async (what) => {
+    await settle();
+    await sleep(2000);
+    // A picture that comes late, or the last turn of the unit view, is drawn: give it time.
+    const tries = [];
+    while (tries.length < 4 && !(tries.at(-1) <= 12)) tries.push(await drawnIn5s());
+    check(`${what}: the globe is drawn about twice a second`, tries.at(-1) >= 4 && tries.at(-1) <= 12, `${tries.join(', ')} pictures in 5 s`);
+  };
+  await freshGame();
+  await quiet('planning');
+  const waits = [];
+  for (let i = 0; i < 5; i++) {
+    await sleep(2100 + i * 90);
+    waits.push(
+      await page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            const { store } = window.__sky.game;
+            const remove = window.__sky.viewer.scene.preRender.addEventListener(() => (remove(), resolve(performance.now() - asked)));
+            const asked = performance.now();
+            store.updateSettings({ labels: !store.settings.peek().labels });
+          }),
+      ),
+    );
+  }
+  await state((s) => s.updateSettings({ labels: true }));
+  const usual = [...waits].sort((a, b) => a - b)[2];
+  check('a change is drawn at once', usual < 100, `after ${waits.map((ms) => ms.toFixed()).join(', ')} ms`);
+  await startPaused();
+  await skipUntil('two threats in the air', (s) => s.sim.value.threats.length > 1);
+  await quiet('a paused run');
+  await state((s) => {
+    s.select({ type: 'threat', id: s.sim.value.threats[0].id });
+    s.setCameraMode('follow');
+  });
+  await quiet('following a missile in a paused run');
+  await state((s) => {
+    s.select({ type: 'defence', id: s.scenario.value.defences[0].id });
+    s.setCameraMode('unitView');
+  });
+  await quiet('the unit view of a paused run');
+  await state((s) => s.setCameraMode('free'));
+  await tapButton('END');
+}
+
 // ---------------------------------------------------------------- the sharp map
 
 /** How much fine detail there is in the middle of a picture. */
@@ -2128,6 +2188,7 @@ const PARTS = {
   fan,
   rewind: rewinding,
   fast: fastForward,
+  rest: resting,
   sharp: async () => {
     await sharpMap(false);
     if (options['sharp-map'] || options.online) await sharpMap(true);

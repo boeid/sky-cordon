@@ -41,6 +41,8 @@ export function createViewer(container: HTMLElement, quality: Readonly<QualityPr
     shouldAnimate: false,
     shadows: false,
     orderIndependentTranslucency: false,
+    // Cesium would draw as often as the screen shows a picture: see drawLoop.ts.
+    useDefaultRenderLoop: false,
     requestRenderMode: false,
     msaaSamples: quality.msaaSamples,
     // We size the drawing buffer ourselves, see applyQuality().
@@ -52,7 +54,8 @@ export function createViewer(container: HTMLElement, quality: Readonly<QualityPr
       webgl: {
         alpha: false,
         antialias: false,
-        powerPreference: 'high-performance',
+        // Not 'high-performance': keeping a phone's graphics chip at full speed is what heats it.
+        powerPreference: 'default',
         preserveDrawingBuffer: false,
       },
     },

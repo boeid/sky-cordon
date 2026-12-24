@@ -27,6 +27,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -154,6 +155,7 @@ class MainActivity : ComponentActivity() {
 
     private fun configureWindow() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        askForSixtyHertz()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             // Draw into the display cutout on the short edges (the left and right
@@ -174,6 +176,24 @@ class MainActivity : ComponentActivity() {
         }
 
         applyImmersiveMode()
+    }
+
+    /**
+     * The game draws at most 60 pictures a second. A 90 or 120 Hz screen would run
+     * faster than that for nothing, and warm the phone. Only a wish: the system
+     * decides, and a screen without a 60 Hz mode in this resolution stays as it is.
+     */
+    private fun askForSixtyHertz() {
+        val display = ContextCompat.getDisplayOrDefault(this)
+        val now = display.mode
+        val calm = display.supportedModes.firstOrNull { mode ->
+            mode.physicalWidth == now.physicalWidth &&
+                mode.physicalHeight == now.physicalHeight &&
+                mode.refreshRate in 59f..61f
+        } ?: return
+        val attributes = window.attributes
+        attributes.preferredDisplayModeId = calm.modeId
+        window.attributes = attributes
     }
 
     private fun applyImmersiveMode() {

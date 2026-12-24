@@ -121,6 +121,7 @@ following was checked for it:
   Since 0.2.0 the map is drawn sharper and needs more of all of them.
 - Which WebView version is needed. The web build targets ES2022, so a phone
   whose WebView was never updated may show only a black screen.
+- Whether a 90 or 120 Hz screen goes down to 60 Hz for the game, as the app asks.
 - Touch controls, the back button and back gesture, pause and resume.
 - Full screen, camera cutouts (whether the page gets the safe-area insets), the
   on-screen keyboard, copy and paste.

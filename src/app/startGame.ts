@@ -4,7 +4,8 @@ import { effect } from '@preact/signals';
 import { applyQuality } from '../scene/createViewer';
 import { attachGameScene } from '../scene/game';
 import { pickGround } from '../scene/game/input';
-import { startGameLoop } from '../state';
+import { skipUnseenSky } from '../scene/unseenSky';
+import { createGameClock } from '../state';
 import type { Store } from '../state';
 import { attributions, theaters } from '../terrain/worldData';
 import { loadPlaces, mountGameUi } from '../ui';
@@ -15,8 +16,10 @@ import type { SkyTestHook } from './testHook';
 
 /** Call right after `startApp()`; it does not wait for imagery or terrain. */
 export function startGame(app: SkyTestHook, store: Store, ui: HTMLElement): void {
-  const { viewer } = app;
+  const { viewer, drawing } = app;
   attachGameScene(viewer, store);
+  // After the scene, which moves the camera in the follow and unit views.
+  skipUnseenSky(viewer);
 
   // The theaters and credits are known a little later than the first frame; the UI follows.
   effect(() => {
@@ -46,6 +49,13 @@ export function startGame(app: SkyTestHook, store: Store, ui: HTMLElement): void
     if (store.phase.peek() === 'run') store.setTimeScale(0);
   });
 
-  startGameLoop(store);
+  // A picture costs far more than a step of the run, so 30 a second do, unless the player asked for the best.
+  effect(() => {
+    const plays = store.phase.value === 'run' && (store.timeScale.value > 0 || store.skipping.value);
+    drawing.rhythm.playing = !plays ? 0 : store.settings.value.quality === 'high' ? 60 : 30;
+    drawing.steered = store.cameraMode.value === 'unitView';
+    drawing.rhythm.changed();
+  });
+  drawing.setClient(createGameClock(store));
   installGameHook(store);
 }

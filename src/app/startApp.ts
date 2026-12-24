@@ -3,6 +3,7 @@ import { ImageryLayer } from 'cesium';
 import { getCameraView, setCameraView } from '../scene/camera';
 import { createViewer, setSceneTime } from '../scene/createViewer';
 import { createDetailImagery } from '../scene/detailImagery';
+import { startDrawing } from '../scene/drawLoop';
 import { createHillshadeLayer } from '../scene/hillshade';
 import { startHudFeed } from '../scene/hudFeed';
 import { brightenWithHeight, createBaseImagery, createPolarCapLayers, createTheaterLayer } from '../scene/imagery';
@@ -44,8 +45,9 @@ export function startApp(preferredQuality: Quality = 'medium', onlineImagery = t
   const { scene, camera } = viewer;
   setSceneTime(viewer, params.time);
   setCameraView(camera, params.camera);
+  const drawing = startDrawing(viewer);
 
-  // A render error stops Cesium's render loop; make that visible instead of leaving a frozen picture.
+  // A render error stops the drawing; make that visible instead of leaving a frozen picture.
   scene.renderError.addEventListener((_scene: unknown, error: unknown) => {
     console.error('Rendering stopped:', error);
     showFatalError('Rendering stopped', describeError(error));
@@ -108,6 +110,7 @@ export function startApp(preferredQuality: Quality = 'medium', onlineImagery = t
   const hook: SkyTestHook = {
     ready,
     viewer,
+    drawing,
     setCamera: (view) => {
       setCameraView(camera, { ...getCameraView(camera), ...view });
       scene.requestRender();

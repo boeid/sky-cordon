@@ -1,4 +1,4 @@
-export { startGameLoop } from './gameLoop';
+export { createGameClock } from './gameLoop';
 export {
   EVENT_LIMIT,
   FAST_TICK_BUDGET_MS,

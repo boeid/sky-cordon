@@ -64,7 +64,9 @@ or, for the version that ships: `npm run build`, then `npm run preview` (http://
   corrects both as the pictures arrive (`src/terrain/regionTone.ts`), with a small map made by
   `tools/basemap/build_tone.py`.
 - **Graphics quality** (Menu, *Settings*): the finer the map, the more the phone has to draw, load and
-  keep. If the game stutters or the phone gets hot, choose *Low*.
+  keep. If the game stutters or the phone gets hot, choose *Low*. The globe is drawn only as often as
+  it is worth it: up to 60 times a second while the map moves, 30 during a run (up to 60 on *High*),
+  while map pictures load and just after a change, and twice a second when nothing happens.
 
   | Quality | Picture | Map | Cost |
   |---|---|---|---|
@@ -107,10 +109,10 @@ control that is too small, covered or off screen.
 
 Its parts are `editing`, `game` (one game from quick start to report), `numbers` (speeds, palette),
 `fan` (the two radar fans: pointing, saving, changing in a run, going back),
-`rewind`, `fast` (240x, skipping) and `sharp` (the streamed map). The sharp map is
-off or its host blocked, so the result does not depend on that service; `--sharp-map` also tries the
-real one, at the pixel density of a phone, and measures that the map is sharp. `--online` plays every
-part with the sharp map on, for pictures to judge the game by.
+`rewind`, `fast` (240x, skipping), `rest` (how often the globe is drawn when nothing happens) and
+`sharp` (the streamed map). The sharp map is off or its host blocked, so the result does not depend on
+that service; `--sharp-map` also tries the real one, at the pixel density of a phone, and measures that
+the map is sharp. `--online` plays every part with the sharp map on, for pictures to judge the game by.
 
 Options: `--only fan,rewind` (just these parts), `--short` (leaves out `editing`), `--sharp-map`,
 `--online`, `--offline` (blocks the terrain service), `--seed`, `--dsf 2`, `--width`, `--height`, `--out`,
@@ -161,6 +163,9 @@ The same scenario, seed and numbers always play out the same way, unless the pla
   terrain, so that hills can be read where the picture itself is blurry.
 - How sharp the map is drawn is set in `src/app/quality.ts`: the presets, one level finer than Cesium
   chooses by itself, and coarser towards the horizon.
+- `src/scene/drawRhythm.ts` decides when the globe is drawn and `src/scene/drawLoop.ts` does it. Code that
+  changes something on the globe calls `scene.requestRender()`; forgotten, the change shows up to half a
+  second late. The sky is left out while the globe hides all of it (`src/scene/unseenSky.ts`).
 - A run can go back because the simulation is deterministic: `src/state/timeline.ts` keeps snapshots
   and the player's orders, and plays forward again from the nearest one.
 - The rules use heights from `loadHeightField`, the globe draws its own mesh; the two can differ by

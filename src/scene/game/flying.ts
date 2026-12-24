@@ -29,6 +29,8 @@ const DROP_LINE_ABOVE_M = 500;
 const LINE_INTERVAL_MS = 50;
 const BUSY_LINE_INTERVAL_MS = 100;
 const BUSY_COUNT = 150;
+/** While the run stands still only the ground under the lines can change, as map tiles load. */
+const PAUSED_LINE_INTERVAL_MS = 1000;
 const THREAT_SAMPLES = 32;
 const INTERCEPTOR_SAMPLES = 20;
 /** Simulated seconds between trail samples, so that each trail is some kilometres long. */
@@ -92,6 +94,8 @@ export class FlyingLayer {
   private run: Simulation | null = null;
   private stamp = 0;
   private lastLines = 0;
+  /** Simulated time the lines were last drawn for. */
+  private linesTime = -1;
   private selected: Selection = null;
   private reticleBase: Cartesian3 | null = null;
   private readonly screen = new Cartesian2();
@@ -153,9 +157,12 @@ export class FlyingLayer {
       return;
     }
     this.stamp++;
-    const interval = this.flyers.size > BUSY_COUNT ? BUSY_LINE_INTERVAL_MS : LINE_INTERVAL_MS;
-    const redraw = now - this.lastLines >= interval;
-    if (redraw) this.lastLines = now;
+    const moving = this.flyers.size > BUSY_COUNT ? BUSY_LINE_INTERVAL_MS : LINE_INTERVAL_MS;
+    const redraw = now - this.lastLines >= (run.time === this.linesTime ? PAUSED_LINE_INTERVAL_MS : moving);
+    if (redraw) {
+      this.lastLines = now;
+      this.linesTime = run.time;
+    }
     for (const threat of run.threats) this.place(run, 'threat', threat, redraw);
     for (const interceptor of run.interceptors) this.place(run, 'interceptor', interceptor, redraw);
     for (const [key, flyer] of this.flyers) {

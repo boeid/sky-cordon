@@ -28,6 +28,9 @@ export function whenTilesLoaded(scene: Scene, timeoutMs = 30_000): Promise<boole
         finish(true);
       } else if (performance.now() > deadline) {
         finish(false);
+      } else {
+        // At rest the globe is drawn only twice a second.
+        scene.requestRender();
       }
     });
     // Covers the case where no frames are rendered at all (hidden tab, stopped render loop).

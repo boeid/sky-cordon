@@ -250,6 +250,7 @@ function SettingsPage({ store }: PageProps) {
         ]}
         onPick={(quality) => set({ quality })}
       />
+      <p class="sc-dim sc-setting-note">Low keeps the phone coolest.</p>
       <h3>Sharp map when online</h3>
       <Segmented
         label="Sharp map when online"

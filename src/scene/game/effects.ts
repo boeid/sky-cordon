@@ -57,6 +57,11 @@ export class EffectsLayer {
     this.kit.viewer.scene.primitives.add(this.sprites);
   }
 
+  /** Something short-lived is on the screen. */
+  get running(): boolean {
+    return this.active.length > 0;
+  }
+
   /** Forgets everything when another run (or none) takes over. */
   follow(run: Simulation | null): void {
     if (run === this.run) return;
