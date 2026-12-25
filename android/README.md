@@ -112,7 +112,7 @@ Lint reports 0 errors and 3 warnings, all left on purpose:
 ## Not tested
 
 The builds 0.1.0 to 0.3.0 were played on one phone, without measurements; it got hot.
-This one (0.5.0) has not been on a phone or an emulator: the build, the APK's contents
+This one (0.5.1) has not been on a phone or an emulator: the build, the APK's contents
 and signature, and the web files (in desktop Chromium) were checked. None of the
 following was checked for it:
 
