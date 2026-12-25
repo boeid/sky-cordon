@@ -446,8 +446,9 @@ describe('in random games', () => {
           }
           const threat = sim.threats.find((t) => t.id === w.threatId);
           // Only the run can take the promise back before the battery's next look: the threat
-          // ends, or slips out of reach or out of sight, or the battery is hit.
-          if (!threat) w.excuse = true;
+          // ends, or slips out of reach or out of sight, or the battery is hit, or another
+          // battery that is ready by then takes it.
+          if (!threat || events.some((e) => e.type === 'interceptorLaunched' && e.threatId === w.threatId)) w.excuse = true;
           else {
             const now = sim.firingState(w.id, w.threatId)!;
             if (now.is === 'destroyed') w.excuse = true;
