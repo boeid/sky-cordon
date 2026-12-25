@@ -8,7 +8,8 @@ export function HelpText() {
       <p>
         <b>Plan.</b> Put down sites to protect and Blue defences from the left panel. The sites are cities, airfields,
         power stations, harbours and oil refineries. Put down Red launchers and give each one strikes with "Add strike",
-        or use "Generate attack". "Quick start here" does it all.
+        or use "Generate attack". "Quick start here" does it all. A launcher with several strikes sends its missiles one
+        after another.
       </p>
       <p>
         <b>Enemy weapons.</b> Above the difficulty buttons, choose which weapons a new attack uses, for example only

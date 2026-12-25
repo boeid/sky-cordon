@@ -1017,6 +1017,45 @@ async function launchersOfABattery() {
   await state((s) => s.select(null));
 }
 
+/** One launcher with four targets: its missiles leave one after another, with one glow at the launcher. */
+async function oneAfterAnother() {
+  const from = { lon: area.lon, lat: area.lat + 2 };
+  await state((s, a) => {
+    s.newScenario();
+    const launcher = s.place('launcher', 'ballistic', a.from);
+    for (let i = 0; i < 4; i++) s.addOrder(launcher, s.place('site', 'city', { lon: a.area.lon + 0.1 * i, lat: a.area.lat }));
+    s.setTool({ type: 'none' });
+    s.select(null);
+  }, { from, area });
+  await look({ north: 0, east: 0, height: 25_000, pitch: -90 }, from);
+  await tapButton('RUN');
+  await until('the run', (s) => s.phase.value === 'run');
+  await tapButton('Pause');
+  // All at once, as fast time brings them: the glows must not lie on each other.
+  const glows = await page.evaluate(() => {
+    window.__sky.game.store.advance(3.5);
+    const { scene } = window.__sky.viewer;
+    let shown = 0;
+    for (let i = 0; i < scene.primitives.length; i++) {
+      const list = scene.primitives.get(i);
+      if (typeof list.get !== 'function' || typeof list.length !== 'number') continue;
+      for (let j = 0; j < list.length; j++) shown += list.get(j).image === 'sc:mark:flash' && list.get(j).show ? 1 : 0;
+    }
+    return shown;
+  });
+  check('there is one launch flash at the launcher, however many have just left', glows === 1, `${glows}`);
+  await state((s) => s.advance(6));
+  const sent = await state((s) => s.events.value.filter((e) => e.type === 'launch').map((e) => ({ time: e.time, at: e.targetId })));
+  check(
+    'a launcher with four targets sends to each in turn, a second apart',
+    sent.map((l) => l.time).join() === '0,1,2,3,5,6,7,8' && new Set(sent.slice(0, 4).map((l) => l.at)).size === 4,
+    sent.map((l) => `${l.time} s`).join(', '),
+  );
+  await frames(3);
+  await shot('50-one-after-another');
+  await tapButton('END');
+}
+
 // ---------------------------------------------------------------- helpers for the parts below
 
 const DEG = Math.PI / 180;
@@ -2799,6 +2838,7 @@ const PARTS = {
     await effects();
     await launchersOfABattery();
     await launchersAtTheShore();
+    await oneAfterAnother();
   },
   numbers,
   fan,

@@ -20,7 +20,7 @@ import type { World } from './world';
 
 function checkFinished(world: World): void {
   if (world.finished || world.threats.length > 0 || world.interceptors.length > 0) return;
-  if (world.orders.some((o) => !o.done)) return;
+  if (world.orders.some((strikes) => strikes.some((o) => !o.done))) return;
   world.finished = true;
   emit(world, { type: 'finished', time: now(world) });
 }

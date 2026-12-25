@@ -9,8 +9,8 @@
  * good as they are.
  */
 import type { Flight } from './flight';
-import type { LauncherState, SiteState } from './types';
-import type { Defence, Fragment, Interceptor, Stand, Tally, Threat, World } from './world';
+import type { SiteState } from './types';
+import type { Defence, Fragment, Interceptor, Launcher, OrderRun, Stand, Tally, Threat, World } from './world';
 
 /** Everything in the air. */
 interface Flying {
@@ -33,8 +33,8 @@ export interface SavedState extends Flying {
   >[];
   /** Of each defence, its launchers. */
   stands: Pick<Stand, 'ammo' | 'readyStep'>[][];
-  launchers: Pick<LauncherState, 'launched' | 'remaining'>[];
-  orders: { launched: number; done: boolean }[];
+  launchers: Pick<Launcher, 'launched' | 'remaining' | 'lastStep' | 'lastStrike'>[];
+  orders: Pick<OrderRun, 'launched' | 'due' | 'done'>[];
   tally: Tally;
 }
 
@@ -98,8 +98,13 @@ export function saveState(world: World, pending: number): SavedState {
       lastSwitch: d.lastSwitch,
     })),
     stands: world.defences.map((d) => d.stands.map((s) => ({ ammo: s.ammo, readyStep: s.readyStep }))),
-    launchers: world.launchers.map((l) => ({ launched: l.launched, remaining: l.remaining })),
-    orders: world.orders.map((o) => ({ launched: o.launched, done: o.done })),
+    launchers: world.launchers.map((l) => ({
+      launched: l.launched,
+      remaining: l.remaining,
+      lastStep: l.lastStep,
+      lastStrike: l.lastStrike,
+    })),
+    orders: world.orders.flat().map((o) => ({ launched: o.launched, due: o.due, done: o.done })),
     tally: copyTally(world.tally),
     ...copyFlying(world),
   };
@@ -126,7 +131,7 @@ export function restoreState(world: World, saved: SavedState): number {
   writeBack(world.defences, saved.defences);
   world.defences.forEach((d, i) => writeBack(d.stands, saved.stands[i] ?? []));
   writeBack(world.launchers, saved.launchers);
-  writeBack(world.orders, saved.orders);
+  writeBack(world.orders.flat(), saved.orders);
   Object.assign(world.tally, copyTally(saved.tally));
   const flying = copyFlying(saved);
   refill(world.threats, flying.threats);

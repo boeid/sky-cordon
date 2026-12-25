@@ -58,7 +58,11 @@ export interface Defence extends Mutable<DefenceState> {
   readyStep: number;
 }
 
-export type Launcher = Mutable<LauncherState>;
+export interface Launcher extends Mutable<LauncherState> {
+  /** The step and the strike of its last launch: another strike waits a moment after it. */
+  lastStep: number;
+  lastStrike: string | null;
+}
 
 export interface OrderRun {
   readonly launcher: Launcher;
@@ -72,6 +76,8 @@ export interface OrderRun {
   readonly interval: number;
   readonly waypoints: readonly LonLat[];
   launched: number;
+  /** The step from which the next round is due. A wait for another strike moves it and all after it. */
+  due: number;
   done: boolean;
 }
 
@@ -124,7 +130,8 @@ export interface World {
   readonly sites: Site[];
   readonly defences: Defence[];
   readonly launchers: Launcher[];
-  readonly orders: OrderRun[];
+  /** The strikes of each launcher. */
+  readonly orders: readonly (readonly OrderRun[])[];
   readonly threats: Threat[];
   readonly interceptors: Interceptor[];
   readonly debris: Fragment[];
@@ -134,6 +141,11 @@ export interface World {
 
 export function now(world: World): number {
   return world.step / STEPS_PER_SECOND;
+}
+
+/** The first step at which something due at `time` seconds happens. */
+export function stepFor(time: number): number {
+  return Math.ceil(time * STEPS_PER_SECOND - 1e-6);
 }
 
 export function emit(world: World, event: SimEvent): void {

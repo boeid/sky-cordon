@@ -12,6 +12,9 @@ export const FIRE_EVERY_STEPS = 5;
 /** Batteries whose chances to hit differ by no more than this count as equally good: the nearer one takes the threat. */
 export const SAME_CHANCE = 0.15;
 
+/** Rounds of different strikes of one launcher leave at least this far apart. */
+export const STRIKE_GAP_S = 1;
+
 export const SENSOR_MAST_M = 20;
 /** Changing from one radar fan to the other takes this long, unless the player edits it. */
 export const FAN_SWITCH_S = 10;

@@ -3,36 +3,56 @@ import { makeFlight, peekFlight, stepFlight } from './flight';
 import type { Flight, FlightPoint } from './flight';
 import { EARTH_RADIUS_M, attitude, destination, fromVec, scale, sub } from './geo';
 import type { Target } from './orders';
-import { DT, STEPS_PER_SECOND } from './rules';
+import { DT, STEPS_PER_SECOND, STRIKE_GAP_S } from './rules';
 import type { LonLat } from './types';
-import { emit, now } from './world';
+import { emit, now, stepFor } from './world';
 import type { OrderRun, Threat, World } from './world';
 
-/** The first step at which something due at `time` seconds happens. */
-function stepFor(time: number): number {
-  return Math.ceil(time * STEPS_PER_SECOND - 1e-6);
+const STRIKE_GAP_STEPS = stepFor(STRIKE_GAP_S);
+
+/** The step a strike's round is due at when nothing holds it up. */
+function plannedStep(order: OrderRun, round: number): number {
+  return stepFor(order.startTime + round * order.interval);
 }
 
-function launchTime(order: OrderRun): number {
-  return order.startTime + order.launched * order.interval;
-}
-
-/** The next step with a launch or a skip due, or Infinity. */
-export function nextOrderStep(world: World): number {
-  let next = Infinity;
-  for (const order of world.orders) {
-    if (order.done) continue;
-    next = Math.min(next, order.skip ? world.step : stepFor(launchTime(order)));
+/**
+ * The strike a launcher sends from next: the one whose round has been due the longest, among equals
+ * the one with fewer rounds launched, then the first in the list. Null when it has nothing left.
+ */
+function nextStrike(strikes: readonly OrderRun[]): OrderRun | null {
+  let next: OrderRun | null = null;
+  for (const order of strikes) {
+    if (order.done || order.skip) continue;
+    if (!next || order.due < next.due || (order.due === next.due && order.launched < next.launched)) next = order;
   }
   return next;
 }
 
+/** The step at which the next round of this strike leaves, if it is its turn: after another strike it waits. */
+function launchStep(order: OrderRun): number {
+  const { lastStrike, lastStep } = order.launcher;
+  return order.id === lastStrike ? order.due : Math.max(order.due, lastStep + STRIKE_GAP_STEPS);
+}
+
+/** The step of the next launch of any launcher, or Infinity. */
+function nextLaunchStep(world: World): number {
+  let next = Infinity;
+  for (const strikes of world.orders) {
+    const order = nextStrike(strikes);
+    if (order) next = Math.min(next, launchStep(order));
+  }
+  return next;
+}
+
+/** The next step with a launch or a skip due, or Infinity. */
+export function nextOrderStep(world: World): number {
+  const skips = world.orders.some((strikes) => strikes.some((o) => !o.done && o.skip));
+  return skips ? world.step : nextLaunchStep(world);
+}
+
 /** The time on the clock at which the next launch happens: launches fall on whole steps. */
 export function nextLaunchTime(world: World): number | null {
-  let next = Infinity;
-  for (const order of world.orders) {
-    if (!order.done && !order.skip) next = Math.min(next, stepFor(launchTime(order)));
-  }
+  const next = nextLaunchStep(world);
   return next === Infinity ? null : next / STEPS_PER_SECOND;
 }
 
@@ -101,6 +121,12 @@ function launch(world: World, order: OrderRun, target: Target): void {
   threat.prevVec = threat.vec;
   launchVelocity(world, flight, threat);
   world.threats.push(threat);
+  // The next round follows this one by the planned time, however late this one is.
+  order.due = world.step + plannedStep(order, order.launched + 1) - plannedStep(order, order.launched);
+  order.launched++;
+  order.done = order.launched >= order.count;
+  order.launcher.lastStep = world.step;
+  order.launcher.lastStrike = order.id;
   order.launcher.launched++;
   order.launcher.remaining--;
   world.tally.threats[threat.kind].launched++;
@@ -120,17 +146,16 @@ function skipOrder(world: World, order: OrderRun): void {
 }
 
 export function launchDue(world: World): void {
-  for (const order of world.orders) {
-    if (order.done) continue;
-    if (order.skip || !order.target) {
-      skipOrder(world, order);
-      continue;
+  for (const strikes of world.orders) {
+    for (const order of strikes) {
+      if (!order.done && (order.skip || !order.target)) skipOrder(world, order);
     }
-    while (order.launched < order.count && stepFor(launchTime(order)) <= world.step) {
+    // Rounds of one strike may leave together, so the turn is looked up again after each.
+    let order = nextStrike(strikes);
+    while (order?.target && launchStep(order) <= world.step) {
       launch(world, order, order.target);
-      order.launched++;
+      order = nextStrike(strikes);
     }
-    order.done = order.launched >= order.count;
   }
 }
 

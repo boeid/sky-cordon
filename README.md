@@ -37,7 +37,7 @@ or, for the version that ships: `npm run build`, then `npm run preview` (http://
   defences, so one defence can be tried again and again.
 - **By hand:** pick a unit on the left and tap the map (it stays armed until *Done*). Tap a unit to
   see, move or delete it. A Red launcher needs at least one strike: *Add strike*, then tap a Blue
-  site or unit.
+  site or unit. A launcher with several strikes sends its missiles one after another.
 - **Panels:** a panel made small with its arrow stays small, also at the next start, until you tap
   its button (its name, or *Units*).
 - **Coverage:** select a Blue unit and choose a height to see where the terrain hides a target
@@ -130,7 +130,7 @@ and the globe, checks the result of each step, and writes numbered screenshots t
 control that is too small, covered or off screen.
 
 Its parts are `editing`, `game` (one game from quick start to report, then the
-launchers of a battery and of batteries on the shore), `numbers` (speeds, palette),
+launchers of a battery and of batteries on the shore, and one Red launcher with several targets), `numbers` (speeds, palette),
 `fan` (the two radar fans: pointing, saving, changing in a run, going back),
 `rewind`, `fast` (240x, skipping), `rest` (how often the globe is drawn when nothing happens),
 `plans` (the plan kept and saved, the choice of enemy weapons), `panels` (what the player makes small

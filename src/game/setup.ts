@@ -9,6 +9,7 @@ import type { StandPlaces } from './stands';
 import { onSurface } from './terrain';
 import type { HeightField } from './terrain';
 import type { Catalog, FanNumber, GeoPos, LonLat, MissileSpec, Scenario, StrikeOrder, ThreatKind, ThreatTally, Vec3 } from './types';
+import { stepFor } from './world';
 import type { Defence, Launcher, OrderRun, Site, Stand, Tally, World } from './world';
 
 function makeSites(scenario: Scenario, terrain: HeightField, catalog: Catalog): Site[] {
@@ -120,6 +121,7 @@ function makeOrder(scenario: Scenario, catalog: Catalog, launcher: Launcher, ord
     interval: positive(order.interval),
     waypoints: waypointsFor(spec, order).map((p) => ({ lon: p.lon, lat: p.lat })),
     launched: 0,
+    due: stepFor(positive(order.startTime)),
     done: !skip && count === 0,
   };
 }
@@ -132,11 +134,14 @@ function emptyTally(): Tally {
 
 export function createWorld(scenario: Scenario, terrain: HeightField, catalog: Catalog, stands?: StandPlaces): World {
   const launchers: Launcher[] = [];
-  const orders: OrderRun[] = [];
+  const orders: OrderRun[][] = [];
   for (const l of scenario.launchers) {
-    const launcher: Launcher = { id: l.id, kind: l.kind, pos: onSurface(terrain, l.pos), launched: 0, remaining: 0 };
+    const pos = onSurface(terrain, l.pos);
+    const launcher: Launcher = {
+      id: l.id, kind: l.kind, pos, launched: 0, remaining: 0, lastStep: -Infinity, lastStrike: null,
+    };
     launchers.push(launcher);
-    for (const order of l.orders) orders.push(makeOrder(scenario, catalog, launcher, order));
+    orders.push(l.orders.map((order) => makeOrder(scenario, catalog, launcher, order)));
   }
   const world: World = {
     catalog,
