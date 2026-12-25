@@ -224,9 +224,11 @@ function stepLowFlight(f: LowFlight, age: number, dt: number, terrain: HeightFie
   }
   const unit = routeUnit(f.route, f.speed * age);
   const ground = surfaceUnder(terrain, unit);
-  // The final descent ends on the ground, so there only ground standing above the target counts.
-  const obstacle = f.descentH === null || ground > f.targetGround + CRASH_MARGIN_M;
-  return { unit, h: f.h, crashed: obstacle && f.h < ground + CRASH_MARGIN_M };
+  if (f.descentH === null) return { unit, h: f.h, crashed: f.h < ground + CRASH_MARGIN_M };
+  // The final descent ends on the ground, so there only ground standing above the target is in the way. It
+  // is passed over, as low as can be: a bump just before the target must not stop the threat.
+  if (ground > f.targetGround + CRASH_MARGIN_M) f.h = Math.max(f.h, ground + CRASH_MARGIN_M);
+  return { unit, h: f.h, crashed: false };
 }
 
 /** Position `age` seconds after launch. Low flights must be stepped in order. */

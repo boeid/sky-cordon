@@ -70,6 +70,8 @@ describe('previewPath agrees with the simulation', () => {
     ['drone over rough ground', 'drone', 30, [], rough],
     ['drone over a ridge', 'drone', 30, [], ridgeTerrain({ lon: at(12).lon, heightM: 700, halfWidthM: 7000 })],
     ['drone launched from a hillside', 'drone', 12, [], ridgeTerrain({ lon: at(11).lon, heightM: 900, halfWidthM: 9000 })],
+    ['drone over a hill right before the target', 'drone', 12, [], coneTerrain({ center: at(0.3), radiusM: 200, peakM: 400 })],
+    ['cruise over a hill right before the target', 'cruise', 40, [], coneTerrain({ center: at(0.4), radiusM: 250, peakM: 300 })],
   ])('%s', (_, kind, km, waypoints, terrain) => {
     const flown = fly(kind, at(km), waypoints, terrain);
     const preview = previewPath(kind, at(km), HOME, waypoints, terrain, 300);
