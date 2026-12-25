@@ -3,7 +3,16 @@ import type { GeoPos, SimEvent } from '../../game';
 
 export type EffectSpec =
   /** A picture that grows and fades. Sizes are multiples of its icon size. */
-  | { type: 'sprite'; mark: 'flash' | 'burst' | 'puff' | 'smoke'; at: GeoPos; durationMs: number; from: number; to: number }
+  | {
+      type: 'sprite';
+      mark: 'flash' | 'burst' | 'puff' | 'smoke';
+      at: GeoPos;
+      durationMs: number;
+      from: number;
+      to: number;
+      /** At most one sprite of the same spot is shown: a newer one takes its place. */
+      spot?: string;
+    }
   /** A circle spreading over the ground. */
   | { type: 'ring'; at: GeoPos; durationMs: number; radiusM: number }
   /** A short-lived line of gunfire. */
@@ -13,8 +22,11 @@ export type EffectSpec =
 
 export function effectsFor(event: SimEvent): EffectSpec[] {
   switch (event.type) {
-    case 'launch':
-      return [{ type: 'sprite', mark: 'flash', at: event.pos, durationMs: 700, from: 0.5, to: 1.6 }];
+    case 'launch': {
+      // Flashes on top of each other would add up to a ball that looks like a hit.
+      const spot = `launch ${event.pos.lon.toFixed(4)} ${event.pos.lat.toFixed(4)}`;
+      return [{ type: 'sprite', mark: 'flash', at: event.pos, durationMs: 700, from: 0.5, to: 1.6, spot }];
+    }
     case 'intercept':
       return [{ type: 'sprite', mark: 'burst', at: event.pos, durationMs: 1400, from: 0.7, to: 3 }];
     case 'miss':
@@ -53,17 +65,28 @@ export function spriteAt(
   return { scale: spec.from + (spec.to - spec.from) * eased, alpha: t < 0.4 ? 1 : (1 - t) / 0.6 };
 }
 
+/** The spot an effect has to itself, if it has one. */
+export function spotOf(spec: EffectSpec): string | undefined {
+  return spec.type === 'sprite' ? spec.spot : undefined;
+}
+
 /**
  * The newest effects of a batch that are worth showing: a long skip brings
  * thousands of events at once. Scorch marks are all kept, as they stay.
  */
 export function effectsOfBatch(events: readonly SimEvent[], limit: number): EffectSpec[] {
   const out: EffectSpec[] = [];
+  const taken = new Set<string>();
   let shortLived = 0;
   for (let i = events.length - 1; i >= 0; i--) {
     for (const spec of effectsFor(events[i] as SimEvent)) {
       if (spec.type === 'scorch') out.push(spec);
       else if (shortLived < limit) {
+        const spot = spotOf(spec);
+        if (spot !== undefined) {
+          if (taken.has(spot)) continue;
+          taken.add(spot);
+        }
         out.push(spec);
         shortLived++;
       }

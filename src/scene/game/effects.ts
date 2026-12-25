@@ -7,7 +7,7 @@ import { BillboardCollection, Cartesian3, Color, HeightReference, PolylineCollec
 import type { Billboard, Polyline } from 'cesium';
 
 import type { GeoPos, SimEvent, Simulation } from '../../game';
-import { effectsOfBatch, spriteAt } from './effectSpecs';
+import { effectsOfBatch, spotOf, spriteAt } from './effectSpecs';
 import type { EffectSpec } from './effectSpecs';
 import { aboveHorizon, circlePoints, drawHeight } from './geometry';
 import { COLOURS, Pool, billboardPool, linePool, toCartesian } from './kit';
@@ -133,6 +133,10 @@ export class EffectsLayer {
   }
 
   private start(spec: Timed, now: number): void {
+    // The glow that is at this spot starts afresh.
+    const spot = spotOf(spec);
+    const old = spot === undefined ? -1 : this.active.findIndex((effect) => spotOf(effect.spec) === spot);
+    if (old >= 0) this.release(this.active.splice(old, 1)[0]!);
     if (this.active.length >= MAX_ACTIVE) this.release(this.active.shift() as Active);
     const effect: Active = { spec, born: now };
     if (spec.type === 'sprite') {

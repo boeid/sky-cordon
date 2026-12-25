@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { DEFAULT_CATALOG } from '../../src/game';
 import type { Scenario, SimEvent } from '../../src/game';
-import { effectsFor, effectsOfBatch, spriteAt } from '../../src/scene/game/effectSpecs';
+import { effectsFor, effectsOfBatch, spotOf, spriteAt } from '../../src/scene/game/effectSpecs';
 import { unitNames } from '../../src/scene/game/names';
 import { MAX_RING_M, ringKey, ringSpecs } from '../../src/scene/game/rings';
 
@@ -74,6 +74,19 @@ describe('effects', () => {
     const effects = effectsOfBatch(batch, 20);
     expect(effects.filter((e) => e.type === 'scorch')).toHaveLength(50);
     expect(effects.filter((e) => e.type !== 'scorch')).toHaveLength(20);
+  });
+
+  it('show one launch flash at a place, however many launch from there', () => {
+    const [flash] = effectsFor(launch);
+    // Another missile from the same spot, to another target and so at another height.
+    const again: SimEvent = { ...launch, threatId: 2, orderId: 'o2', pos: { ...at, h: 200 } };
+    const elsewhere: SimEvent = { ...launch, threatId: 3, launcherId: 'l2', pos: { lon: 1.01, lat: 2, h: 3 } };
+    expect(spotOf(effectsFor(again)[0]!)).toBe(spotOf(flash!));
+    expect(spotOf(effectsFor(elsewhere)[0]!)).not.toBe(spotOf(flash!));
+    // Of a batch, the newest at each place.
+    expect(effectsOfBatch([launch, elsewhere, launch, again], 20)).toEqual([...effectsFor(elsewhere), ...effectsFor(again)]);
+    // Bursts may lie on each other.
+    expect(effectsOfBatch([impact, impact], 20).filter((e) => e.type === 'sprite')).toHaveLength(4);
   });
 
   it('grow, fade and end', () => {
