@@ -10,7 +10,7 @@ export type EffectSpec =
       durationMs: number;
       from: number;
       to: number;
-      /** At most one sprite of the same spot is shown: a newer one takes its place. */
+      /** At most one sprite of the same spot is shown: while there is one, others are left out. */
       spot?: string;
     }
   /** A circle spreading over the ground. */

@@ -133,10 +133,9 @@ export class EffectsLayer {
   }
 
   private start(spec: Timed, now: number): void {
-    // The glow that is at this spot starts afresh.
+    // The glow at this spot goes on as it is: what launches meanwhile adds no light of its own.
     const spot = spotOf(spec);
-    const old = spot === undefined ? -1 : this.active.findIndex((effect) => spotOf(effect.spec) === spot);
-    if (old >= 0) this.release(this.active.splice(old, 1)[0]!);
+    if (spot !== undefined && this.active.some((e) => spotOf(e.spec) === spot && now - e.born < e.spec.durationMs)) return;
     if (this.active.length >= MAX_ACTIVE) this.release(this.active.shift() as Active);
     const effect: Active = { spec, born: now };
     if (spec.type === 'sprite') {
