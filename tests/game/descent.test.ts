@@ -26,26 +26,35 @@ function fly(kind: (typeof KINDS)[number], from: LonLat, terrain: HeightField) {
   const flight = makeLowFlight(spec.flight as LowProfile, spec.speed, from, [], HOME, terrain);
   const target = surfaceAt(terrain, HOME.lon, HOME.lat);
   let point = stepFlight(flight, 0, 0, terrain);
-  /** The least height above ground that stands above the target, on the final descent. */
-  let closest = Infinity;
+  /** The least height above the ground on the final descent. */
+  let lowest = Infinity;
+  /** By how much a step there moved it up or down more than the ground or the straight line does. */
+  let leap = 0;
+  let last = { h: point.h, under: point.h };
   let i = 0;
   while (!point.crashed && i * DT < flight.duration) {
     point = stepFlight(flight, ++i * DT, DT, terrain);
     const p = fromVec(point.unit);
     const under = surfaceAt(terrain, p.lon, p.lat);
-    if (i * DT >= flight.descentAge && under > target + 5) closest = Math.min(closest, point.h - under);
+    if ((i - 1) * DT >= flight.descentAge) {
+      const line = (Math.abs(flight.descentH! - target) * DT) / (flight.duration - flight.descentAge);
+      lowest = Math.min(lowest, point.h - under);
+      leap = Math.max(leap, Math.abs(point.h - last.h) - Math.max(line, Math.abs(under - last.under)));
+    }
+    last = { h: point.h, under };
   }
   const toGo = groundDistance(fromVec(point.unit), HOME);
-  return { point, toGo, closest, target };
+  return { point, toGo, lowest, leap, target };
 }
 
 /** It gets there, and the preview says so too. */
 function arrives(kind: (typeof KINDS)[number], from: LonLat, terrain: HeightField): void {
-  const { point, toGo, closest, target } = fly(kind, from, terrain);
+  const { point, toGo, lowest, leap, target } = fly(kind, from, terrain);
   expect(point.crashed).toBe(false);
   expect(toGo).toBeLessThan(0.1);
   expect(point.h).toBe(target);
-  expect(closest).toBeGreaterThan(5 - 1e-6);
+  expect(lowest).toBeGreaterThan(-1e-6);
+  expect(leap).toBeLessThan(0.1);
   const end = previewPath(kind, from, HOME, [], terrain).at(-1)!;
   expect(groundDistance(end, HOME)).toBeLessThan(0.1);
   expect(end.h).toBe(target);

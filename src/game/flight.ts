@@ -217,17 +217,15 @@ function stepLowFlight(f: LowFlight, age: number, dt: number, terrain: HeightFie
       dt > 1 ? wantedHeightOver(f, before, age, terrain) : wantedHeight(f, Math.floor(before + dt / 2), terrain);
     f.h += clamp(wanted - f.h, -limit, limit);
   }
-  if (age >= f.descentAge) {
-    f.descentH ??= f.h;
-    const left = (f.duration - age) / (f.duration - f.descentAge);
-    f.h = f.targetGround + (f.descentH - f.targetGround) * left;
-  }
   const unit = routeUnit(f.route, f.speed * age);
   const ground = surfaceUnder(terrain, unit);
-  if (f.descentH === null) return { unit, h: f.h, crashed: f.h < ground + CRASH_MARGIN_M };
-  // The final descent ends on the ground, so there only ground standing above the target is in the way. It
-  // is passed over, as low as can be: a bump just before the target must not stop the threat.
-  if (ground > f.targetGround + CRASH_MARGIN_M) f.h = Math.max(f.h, ground + CRASH_MARGIN_M);
+  if (age < f.descentAge) return { unit, h: f.h, crashed: f.h < ground + CRASH_MARGIN_M };
+  // A straight line down to the target. Ground in its way is passed over, as low as can be: a bump just
+  // before the target must not stop the threat. The margin shrinks to nothing at the target itself.
+  f.descentH ??= f.h;
+  const left = (f.duration - age) / (f.duration - f.descentAge);
+  const line = f.targetGround + (f.descentH - f.targetGround) * left;
+  f.h = Math.max(line, ground + CRASH_MARGIN_M * left);
   return { unit, h: f.h, crashed: false };
 }
 
