@@ -76,7 +76,7 @@ export interface OrderRun {
   readonly interval: number;
   readonly waypoints: readonly LonLat[];
   launched: number;
-  /** The step from which the next round is due. A wait for another strike moves it and all after it. */
+  /** The step from which the next round is due: the interval after the last one, however late that one left. */
   due: number;
   done: boolean;
 }

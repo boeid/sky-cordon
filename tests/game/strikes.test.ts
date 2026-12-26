@@ -112,7 +112,7 @@ describe('the next launch of a launcher that has to wait', () => {
     const told: number[] = [];
     const seen: number[] = [];
     for (let next = sim.nextScheduledLaunch(); next !== null; next = sim.nextScheduledLaunch()) {
-      told.push(next + 0);
+      told.push(next + 0); // -0 at the very start
       // Just before it nothing happens, and then it does.
       expect(ofType(sim.advance(next - sim.time - 0.05), 'launch')).toEqual([]);
       // What is due at the very start leaves with the first step.

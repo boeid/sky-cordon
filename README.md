@@ -129,8 +129,8 @@ and the globe, checks the result of each step, and writes numbered screenshots t
 `e2e/out/gameplay/`. It fails on any failed check, page error, console error, failed request, or on a
 control that is too small, covered or off screen.
 
-Its parts are `editing`, `game` (one game from quick start to report, then the
-launchers of a battery and of batteries on the shore, and one Red launcher with several targets), `numbers` (speeds, palette),
+Its parts are `editing`, `game` (one game from quick start to report, then the launchers of a battery
+and of batteries on the shore, and one Red launcher with several targets), `numbers` (speeds, palette),
 `fan` (the two radar fans: pointing, saving, changing in a run, going back),
 `rewind`, `fast` (240x, skipping), `rest` (how often the globe is drawn when nothing happens),
 `plans` (the plan kept and saved, the choice of enemy weapons), `panels` (what the player makes small

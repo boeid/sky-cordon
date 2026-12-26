@@ -1031,9 +1031,9 @@ async function oneAfterAnother() {
   await tapButton('RUN');
   await until('the run', (s) => s.phase.value === 'run');
   await tapButton('Pause');
-  // All at once, as fast time brings them: the glows must not lie on each other.
+  // Within one glow's time, some together and some apart, as fast time brings them: they must not lie on each other.
   const glows = await page.evaluate(() => {
-    window.__sky.game.store.advance(3.5);
+    for (const seconds of [0.5, 1, 2]) window.__sky.game.store.advance(seconds);
     const { scene } = window.__sky.viewer;
     let shown = 0;
     for (let i = 0; i < scene.primitives.length; i++) {
